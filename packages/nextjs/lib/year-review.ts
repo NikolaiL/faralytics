@@ -1,4 +1,5 @@
 import { dateKey, InputError, utcDate, type Profile } from "./activity.ts";
+import type { summarizeChannels } from "./year-review-channels.ts";
 import { formatShareText, shareCredit, type ShareTarget } from "./share-credit.ts";
 
 export const yearReviewYear = "2026";
@@ -8,6 +9,9 @@ export type YearReviewRating = { rank: number; percentile: number; topPercent: n
 export type YearReview = {
   profile: Profile;
   end: string;
+  ratings?: Record<string, YearReviewRating>;
+  days: { day: string; actions: number }[];
+  channels: ReturnType<typeof summarizeChannels> | null;
   activity: {
     casts: number;
     replies: number;
@@ -23,6 +27,14 @@ export type YearReview = {
   words: [string, number][];
   coverage: string;
 };
+
+export function yearReviewVisualSeed(data: Pick<YearReview, "profile" | "activity" | "words">) {
+  const fingerprint = JSON.stringify([data.profile.fid, data.activity, data.words]);
+  let seed = 2166136261;
+  for (let index = 0; index < fingerprint.length; index++)
+    seed = Math.imul(seed ^ fingerprint.charCodeAt(index), 16777619);
+  return seed >>> 0;
+}
 
 export function yearReviewEnd(input: unknown, now = new Date()) {
   const yesterday = dateKey(new Date(now.getTime() - 86_400_000));
@@ -40,8 +52,8 @@ export function yearReviewEnd(input: unknown, now = new Date()) {
   return end;
 }
 
-export function yearReviewPath(user: string, end?: string, ts?: string, share?: string) {
-  return `/year-in-review?${new URLSearchParams({ user, ...(end ? { end } : {}), ...(ts ? { ts } : {}), ...(share ? { share } : {}) })}`;
+export function yearReviewPath(user: string, ts?: string, share?: string) {
+  return `/year-in-review?${new URLSearchParams({ user, ...(ts ? { ts } : {}), ...(share ? { share } : {}) })}`;
 }
 
 const postTime = new Intl.DateTimeFormat("en-US", {
@@ -57,14 +69,31 @@ export function formatYearReviewPostTime(postedAt: string) {
   return `${postTime.format(new Date(postedAt))} UTC`;
 }
 
+export const topPercentFormat = { style: "percent", maximumSignificantDigits: 1 } as const;
+const topPercent = new Intl.NumberFormat("en-US", topPercentFormat);
+
+export function reviewRankLabel(rating: YearReviewRating) {
+  return `#${rating.rank.toLocaleString("en-US")} · Top ${topPercent.format(rating.topPercent / 100)}`;
+}
+
+export function activeDayPercent(data: Pick<YearReview, "activity" | "end">) {
+  const days = 1 + (utcDate(data.end).getTime() - utcDate(yearReviewStart).getTime()) / 86_400_000;
+  return new Intl.NumberFormat("en-US", { style: "percent", maximumFractionDigits: 1 }).format(
+    data.activity.activeDays / days,
+  );
+}
+
 export function yearReviewShareText(
-  data: Pick<YearReview, "profile" | "mutual">,
+  data: Pick<YearReview, "profile" | "mutual" | "activity" | "received" | "end">,
   target: Exclude<ShareTarget, "copy">,
   viewerFid?: string,
 ) {
   const own = viewerFid === data.profile.fid;
   const name = data.profile.username ? `@${data.profile.username}` : `FID ${data.profile.fid}`;
-  const heading = `${own ? "My" : `${name}’s`} ${yearReviewYear} on Farcaster. ✦`;
+  const heading = own ? `Here is my ${yearReviewYear} in review.` : `${name}’s ${yearReviewYear} in review.`;
+  const period = data.end.endsWith("12-31") ? "days" : "days so far";
+  const summary = `Active on ${activeDayPercent(data)} of ${period} · ${data.activity.casts.toLocaleString("en-US")} original posts · ${data.received.likes.toLocaleString("en-US")} likes received.`;
+  const intro = `${heading}\n\n${summary}`;
   const credit = shareCredit(target);
   const tags: string[] = [];
   if (own && target === "farcaster") {
@@ -72,30 +101,30 @@ export function yearReviewShareText(
     for (const { profile } of data.mutual.slice(0, 7)) {
       if (!profile.username || !/^[a-z0-9][a-z0-9.-]{0,62}$/i.test(profile.username)) continue;
       const tag = `@${profile.username}`;
-      if (encoder.encode(`${heading}\n\nMy Magnificent Seven\n${[...tags, tag].join(" ")}\n\n${credit}`).length > 320)
+      if (encoder.encode(`${intro}\n\nMy Magnificent Seven\n${[...tags, tag].join(" ")}\n\n${credit}`).length > 320)
         break;
       tags.push(tag);
     }
   }
   const mentionLine = tags.length ? `\n\nMy Magnificent Seven\n${tags.join(" ")}` : "";
-  return formatShareText(`${heading}${mentionLine}\n\n${credit}`, target);
+  return formatShareText(`${intro}${mentionLine}\n\n${credit}`, target);
 }
 
 export function yearReviewSections(data: YearReview) {
   return [
     {
       title: "What you did",
+      kind: "outgoing" as const,
       stats: [
         ["Original casts", data.activity.casts],
         ["Replies sent", data.activity.replies],
         ["Recasts sent", data.activity.recasts],
         ["Likes sent", data.activity.likes],
-        ["Active days", data.activity.activeDays],
-        ["Longest streak", data.activity.longestStreak],
       ] as [string, number][],
     },
     {
       title: "How people responded",
+      kind: "responses" as const,
       post: data.topPost,
       stats: [
         ["Replies received", data.received.replies],
@@ -105,7 +134,8 @@ export function yearReviewSections(data: YearReview) {
       ] as [string, number][],
     },
     {
-      title: "Who connected",
+      title: "How you’ve connected",
+      kind: "connections" as const,
       stats: [
         ["People you followed", data.follows.followed],
         ["People you unfollowed", data.follows.unfollowed],
@@ -114,15 +144,60 @@ export function yearReviewSections(data: YearReview) {
       ] as [string, number][],
     },
     {
+      title: "Your channels",
+      kind: "channels" as const,
+      stats: [],
+    },
+    {
       title: "Your words",
       kind: "words" as const,
       stats: data.words,
     },
     {
       title: yearReviewMutualTitle,
-      description: "Ranked by mutual interactions: the smaller of sent and received.",
+      kind: "people" as const,
+      description: "Your mutual score is the lower of your sent and received interaction counts.",
       stats: [],
       people: data.mutual,
     },
   ];
+}
+
+// The ClickHouse score array has a fixed order independent of chapter navigation.
+export function ratedReviewStats(data: YearReview) {
+  const sections = yearReviewSections(data);
+  return (["outgoing", "responses"] as const).flatMap(
+    (kind) => sections.find((section) => section.kind === kind)!.stats,
+  );
+}
+
+export function bestReviewRating(data: YearReview, ratings: Record<string, YearReviewRating> = {}) {
+  return ratedReviewStats(data)
+    .filter(([label, score]) => score > 0 && ratings[label]?.topPercent > 0)
+    .map(([label]) => ({ label, ...ratings[label] }))
+    .sort((a, b) => a.topPercent - b.topPercent)[0];
+}
+
+export type ReviewRankRow = YearReviewRating & { metric: number; score: number };
+export function matchedReviewRatings(data: YearReview, ranked: ReviewRankRow[]) {
+  const stats = ratedReviewStats(data);
+  const ratings: Record<string, YearReviewRating> = {};
+  for (const row of ranked) {
+    const stat = stats[Number(row.metric) - 1];
+    if (stat && stat[1] === Number(row.score)) {
+      ratings[stat[0]] = {
+        rank: Number(row.rank),
+        percentile: Number(row.percentile),
+        topPercent: Number(row.topPercent),
+      };
+    }
+  }
+  return ratings;
+}
+
+export function hasReviewActivity(data: YearReview) {
+  return (
+    data.activity.activeDays > 0 ||
+    yearReviewSections(data).some((section) => section.stats.some(([, count]) => count > 0))
+  );
 }

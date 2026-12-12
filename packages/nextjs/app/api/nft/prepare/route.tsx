@@ -1,8 +1,14 @@
-import { prepareYearReviewOg } from "~~/components/YearReviewOg";
+import { prepareYearReviewSquare } from "~~/components/YearReviewSquare";
 import { prepareTopCastersOg } from "~~/components/TopCastersOg";
 import { casterMetrics, casterPath, casterPeriods, casterSelection, casterTitle } from "~~/lib/top-casters";
 import { loadTopCasters } from "~~/lib/top-casters-data";
-import { yearReviewEnd, yearReviewPath, yearReviewSections, yearReviewYear } from "~~/lib/year-review";
+import {
+  hasReviewActivity,
+  yearReviewEnd,
+  yearReviewPath,
+  yearReviewSections,
+  yearReviewYear,
+} from "~~/lib/year-review";
 import { yearReviewAccess, yearReviewCanMint } from "~~/lib/year-review-access";
 import { readYearReview } from "~~/lib/year-review-data";
 import { wordCloudPath, wordCloudPeriods, wordCloudSelection } from "~~/lib/word-cloud";
@@ -44,7 +50,7 @@ export const POST = withErrorReporting("/api/nft/prepare", async (request) => {
     if (!previewOnly && (!process.env.PINATA_JWT || !process.env.PINATA_API_SECRET))
       return Response.json({ error: "NFT storage is not configured." }, { status: 503 });
     const { artwork, metadata } = await prepareSnapshot(input);
-    const response = new ImageResponse(artwork, { width: 1200, height: 800, fonts: OG_FONTS });
+    const response = new ImageResponse(artwork, { width: 1200, height: isYearReview ? 1200 : 800, fonts: OG_FONTS });
     const image = await sharp(Buffer.from(await response.arrayBuffer()))
       .png({ palette: true, colors: 256, effort: 6 })
       .toBuffer();
@@ -53,6 +59,8 @@ export const POST = withErrorReporting("/api/nft/prepare", async (request) => {
       return Response.json({ imageBase64: image.toString("base64") }, { headers: { "Cache-Control": "no-store" } });
     const imageURI = `ipfs://${await contentCID(image)}`;
     const metadataJSON = JSON.stringify({ ...metadata, image: imageURI });
+    if (isYearReview && Buffer.byteLength(metadataJSON) > 64000)
+      throw new Error("Review metadata exceeds the NFT package limit.");
     const metadataURI = `ipfs://${await contentCID(Buffer.from(metadataJSON))}`;
     return Response.json(
       {
@@ -340,20 +348,27 @@ async function prepareYearReview(input: { user?: unknown; end?: unknown }) {
   const fid = await resolveAccount(input.user);
   const data = await readYearReview(fid, end);
   const sections = yearReviewSections(data);
-  if (!sections.some((section) => section.stats.some(([, count]) => count > 0)))
-    throw new InputError("This account has no captured activity in the selected year.");
+  if (!hasReviewActivity(data)) throw new InputError("This account has no captured activity in the selected year.");
   const label = data.profile.username ? `@${data.profile.username}` : `FID ${fid}`;
   return {
-    artwork: await prepareYearReviewOg(data),
+    artwork: await prepareYearReviewSquare(data),
     metadata: {
       name: `Faralytics · ${yearReviewYear} in Review · ${label}`,
       description: `Captured Farcaster activity in ${yearReviewYear}, including top posts, follows, words, and the Magnificent Seven.`,
-      external_url: `https://faralytics.vercel.app${yearReviewPath(fid, end)}`,
+      external_url: `https://faralytics.vercel.app${yearReviewPath(fid)}`,
       attributes: [
         { trait_type: "FID", value: fid },
         { trait_type: "Year", value: Number(yearReviewYear) },
+        { trait_type: "Active days", value: data.activity.activeDays },
+        { trait_type: "Longest streak", value: data.activity.longestStreak },
+        ...(data.channels
+          ? [
+              { trait_type: "Channels", value: data.channels.count },
+              { trait_type: "Original posts in channels", value: data.channels.posts },
+            ]
+          : []),
         ...sections
-          .slice(0, 3)
+          .filter(({ kind }) => kind === "outgoing" || kind === "responses" || kind === "connections")
           .flatMap((section) => section.stats.map(([trait_type, value]) => ({ trait_type, value }))),
       ],
       properties: { yearReview: data },

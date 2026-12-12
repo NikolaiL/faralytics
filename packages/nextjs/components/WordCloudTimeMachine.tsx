@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import {
+  cloudCanvasWordLimit,
   cloudHeight,
   cloudWidth,
   cloudWordColor,
@@ -49,7 +50,7 @@ export function WordCloudCanvas({ words }: { words?: WordCloudFrame["words"] }) 
     const context = canvas.current?.getContext("2d");
     if (!context || !words) return;
     context.font = timelineFont;
-    const measured = words.slice(0, 40).map(([word, count]) => {
+    const measured = words.slice(0, cloudCanvasWordLimit).map(([word, count]) => {
       const fontSize = cloudWordSize(word, count, words[0][1]);
       const metrics = context.measureText(word);
       const ink = {

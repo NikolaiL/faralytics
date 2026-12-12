@@ -1,10 +1,11 @@
+import "~~/styles/year-review.css";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { YearReviewExplorer } from "~~/components/YearReviewExplorer";
 import { YearReviewFireworks } from "~~/components/YearReviewFireworks";
 import { yearReviewAccess, yearReviewCanMint, yearReviewIsPublic } from "~~/lib/year-review-access";
 import { yearReviewEnd, yearReviewPath, yearReviewYear } from "~~/lib/year-review";
-import { isProtectedYearReviewShare } from "~~/lib/year-review-share";
+import { isProtectedYearReviewShare, protectedYearReviewShareEnd } from "~~/lib/year-review-share";
 
 type PageProps = { searchParams: Promise<Record<string, string | string[] | undefined>> };
 const title = `${yearReviewYear} Year in Review — Faralytics`;
@@ -14,17 +15,20 @@ export async function generateMetadata({ searchParams }: PageProps): Promise<Met
   const { user, end, ts, share } = await searchParams;
   if (typeof user !== "string" || !/^@?[a-z0-9][a-z0-9.-]{0,62}$/i.test(user)) return metadata;
   try {
-    const anchor = yearReviewEnd(end);
-    const shared = typeof end === "string" && isProtectedYearReviewShare(user, anchor, ts, share);
+    const timestamp = typeof ts === "string" && /^\d{13}$/.test(ts) ? ts : undefined;
+    const signedEnd = protectedYearReviewShareEnd(share, end);
+    const anchor = yearReviewEnd(
+      signedEnd ?? (timestamp ? yearReviewEnd(undefined, new Date(Number(timestamp))) : undefined),
+    );
+    const shared = isProtectedYearReviewShare(user, anchor, ts, share);
     if (!yearReviewIsPublic() && !shared) return metadata;
     const origin = process.env.NEXT_PUBLIC_URL || "http://localhost:3100";
-    const timestamp = typeof ts === "string" && /^\d{13}$/.test(ts) ? ts : undefined;
-    const url = new URL(
-      yearReviewPath(user, anchor, timestamp, shared && typeof share === "string" ? share : undefined),
-      origin,
-    );
-    const image = new URL(`/api/og/year-in-review/farcaster.png${url.search}`, origin).toString();
-    const launchUrl = new URL(yearReviewPath(user, anchor, timestamp), origin).toString();
+    const shareToken = shared && typeof share === "string" ? `${anchor}.${share.slice(-64)}` : undefined;
+    const url = new URL(yearReviewPath(user, timestamp, shareToken), origin);
+    const imageParams = new URLSearchParams(url.search);
+    imageParams.set("end", anchor);
+    const image = new URL(`/api/og/year-in-review/farcaster.png?${imageParams}`, origin).toString();
+    const launchUrl = new URL(yearReviewPath(user, timestamp), origin).toString();
     const description = `Your ${yearReviewYear} Farcaster stats, top post, most-used words and Magnificent Seven.`;
     const button = {
       title: "Check My Year in Review",
@@ -38,7 +42,7 @@ export async function generateMetadata({ searchParams }: PageProps): Promise<Met
         card: "summary_large_image",
         title,
         description,
-        images: [new URL(`/api/og/year-in-review/x.png${url.search}`, origin).toString()],
+        images: [new URL(`/api/og/year-in-review/x.png?${imageParams}`, origin).toString()],
       },
       other: {
         "fc:miniapp": JSON.stringify({ version: "1", imageUrl: image, button }),
@@ -57,9 +61,8 @@ export async function generateMetadata({ searchParams }: PageProps): Promise<Met
 export default async function YearReviewPage({ searchParams }: PageProps) {
   const access = await yearReviewAccess();
   if (access === "hidden") notFound();
-  const { user, end, error } = await searchParams;
+  const { user, error } = await searchParams;
   const initialUser = typeof user === "string" ? user.slice(0, 64) : "";
-  const initialEnd = typeof end === "string" ? end.slice(0, 10) : undefined;
   if (access === "locked") {
     return (
       <main className="year-review-page">
@@ -74,7 +77,6 @@ export default async function YearReviewPage({ searchParams }: PageProps) {
           <form className="year-review-password" action="/api/year-in-review" method="post">
             <label htmlFor="recap-password">Enter the preview password</label>
             <input type="hidden" name="user" value={initialUser} />
-            <input type="hidden" name="end" value={initialEnd ?? ""} />
             <div>
               <input id="recap-password" type="password" name="password" autoComplete="current-password" required />
               <button className="button-primary" type="submit">
@@ -88,11 +90,6 @@ export default async function YearReviewPage({ searchParams }: PageProps) {
     );
   }
   return (
-    <YearReviewExplorer
-      initialUser={initialUser}
-      initialEnd={initialEnd}
-      previewOnly={!yearReviewCanMint()}
-      draft={!yearReviewIsPublic()}
-    />
+    <YearReviewExplorer initialUser={initialUser} previewOnly={!yearReviewCanMint()} draft={!yearReviewIsPublic()} />
   );
 }

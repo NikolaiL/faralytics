@@ -2,7 +2,8 @@
 
 import { sdk } from "@farcaster/miniapp-sdk";
 import NumberFlow from "@number-flow/react";
-import dynamic from "next/dynamic";
+import { ReviewCalendar, ReviewChannels, ReviewPeers } from "~~/components/YearReviewChapters";
+import { YearReviewFinale } from "~~/components/YearReviewFinale";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { AccountSearch } from "~~/components/AccountSearch";
@@ -17,50 +18,34 @@ import { PURPLES } from "~~/lib/activity";
 import { LOGO_PIXELS } from "~~/lib/brand";
 import type { ShareTarget } from "~~/lib/share-credit";
 import {
+  bestReviewRating,
+  hasReviewActivity,
+  topPercentFormat,
   formatYearReviewPostTime,
   yearReviewPath,
   yearReviewSections,
   yearReviewShareText,
   yearReviewYear,
+  yearReviewVisualSeed,
   type YearReview,
   type YearReviewRating,
 } from "~~/lib/year-review";
 
-const OnchainActions = dynamic(() => import("./OnchainActions"), { ssr: false });
-const finaleTitle = `Here’s to ${Number(yearReviewYear) + 1}!`;
-const topPercentFormat = { style: "percent", maximumSignificantDigits: 1 } as const;
+const finaleTitle = `Your ${yearReviewYear}, captured.`;
 const formatTopPercent = new Intl.NumberFormat("en-US", topPercentFormat);
-
-function RecapArtwork({ src }: { src: string }) {
-  const [state, setState] = useState<"loading" | "ready" | "error">("loading");
-  return (
-    <figure className="year-review-artwork" data-state={state}>
-      {state !== "ready" && (
-        <p role="status">{state === "loading" ? "Generating recap image…" : "Recap image is unavailable."}</p>
-      )}
-      {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img
-        src={src}
-        alt="Year in Review artwork for Farcaster sharing and the recap NFT"
-        width={1200}
-        height={800}
-        onLoad={() => setState("ready")}
-        onError={() => setState("error")}
-      />
-    </figure>
-  );
-}
 
 function ReviewStat({
   label,
   value,
   variant,
   rating,
+  seed,
 }: {
   label: string;
   value: number;
   variant: number;
   rating?: YearReviewRating;
+  seed: number;
 }) {
   const ref = useRef<HTMLDivElement>(null);
   const [entered, setEntered] = useState(false);
@@ -68,6 +53,10 @@ function ReviewStat({
   useEffect(() => {
     const card = ref.current;
     if (!card) return;
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches || !window.IntersectionObserver) {
+      setEntered(true);
+      return;
+    }
     const observer = new IntersectionObserver(
       ([entry]) => {
         if (!entry.isIntersecting) return;
@@ -84,10 +73,13 @@ function ReviewStat({
   const rank = rating?.rank.toLocaleString("en-US");
 
   return (
-    <div ref={ref}>
+    <div
+      ref={ref}
+      style={{ "--digit-limit": 128 / value.toLocaleString("en-US").length + "cqw" } as React.CSSProperties}
+    >
       <dt>
         <span className="year-review-stat-fireworks" aria-hidden="true">
-          <YearReviewFireworks variant={variant} confetti={8} />
+          <YearReviewFireworks seed={seed} variant={variant} confetti={8} />
         </span>
         {label}
       </dt>
@@ -128,21 +120,19 @@ function ReviewStat({
 
 export function YearReviewExplorer({
   initialUser,
-  initialEnd,
   previewOnly,
   draft: draftEdition,
 }: {
   initialUser: string;
-  initialEnd?: string;
   previewOnly: boolean;
   draft: boolean;
 }) {
   const { isMiniApp, fid } = useMiniapp();
   const [draft, setDraft] = useState(initialUser);
-  const [request, setRequest] = useState({ user: initialUser, end: initialEnd });
+  const [request, setRequest] = useState({ user: initialUser });
   const [result, setResult] = useState<{
     request: typeof request;
-    data?: YearReview & { ratings?: Record<string, YearReviewRating>; sharePath?: string | null };
+    data?: YearReview & { sharePath?: string | null };
     error?: string;
   }>();
   const [page, setPage] = useState(0);
@@ -151,6 +141,7 @@ export function YearReviewExplorer({
   const [shareError, setShareError] = useState("");
   const current = result?.request === request ? result : undefined;
   const data = current?.data;
+  const visualSeed = data ? yearReviewVisualSeed(data) : 0;
   const busy = !!request.user && !current;
   const resolved = !!data && draft === request.user;
 
@@ -159,14 +150,14 @@ export function YearReviewExplorer({
     const controller = new AbortController();
     async function lookup() {
       try {
-        const response = await fetch(`/api${yearReviewPath(request.user, request.end)}`, {
+        const response = await fetch(`/api${yearReviewPath(request.user)}`, {
           signal: AbortSignal.any([controller.signal, AbortSignal.timeout(45000)]),
         });
         const body = await response.json();
         if (!response.ok) throw new Error(body.error || "Could not load this review.");
         if (!controller.signal.aborted) {
           setResult({ request, data: body });
-          window.history.replaceState(null, "", yearReviewPath(body.profile.fid, body.end));
+          window.history.replaceState(null, "", yearReviewPath(body.profile.fid));
         }
       } catch (error) {
         if (!controller.signal.aborted)
@@ -182,8 +173,8 @@ export function YearReviewExplorer({
     setDraft(user);
     setPage(0);
     setShareError("");
-    setRequest({ user, end: request.end });
-    window.history.replaceState(null, "", user ? yearReviewPath(user, request.end) : "/year-in-review");
+    setRequest({ user });
+    window.history.replaceState(null, "", user ? yearReviewPath(user) : "/year-in-review");
   }
 
   async function share(target: ShareTarget) {
@@ -193,7 +184,7 @@ export function YearReviewExplorer({
       return;
     }
     setShareError("");
-    const path = data.sharePath ?? yearReviewPath(data.profile.fid, data.end, String(Date.now()));
+    const path = data.sharePath ?? yearReviewPath(data.profile.fid, String(Date.now()));
     const url = new URL(path, window.location.origin).href;
     if (target === "copy") {
       try {
@@ -223,18 +214,25 @@ export function YearReviewExplorer({
   const section = sections[page];
   const chapterTitles = [...sections.map(({ title }) => title), finaleTitle];
   const isFinale = page === sections.length;
-  const hasActivity = sections.some(({ stats }) => stats.some(([, value]) => value > 0));
-  const snapshot = data ? { kind: "year-review" as const, user: data.profile.fid, end: data.end } : null;
+  const hasActivity = !!data && hasReviewActivity(data);
+  const best = data && isFinale ? bestReviewRating(data, data.ratings) : undefined;
+  const start = useRef<{ x: number; y: number } | null>(null);
   const artwork = data
-    ? (data.sharePath || yearReviewPath(data.profile.fid, data.end)).replace(
+    ? (data.sharePath || yearReviewPath(data.profile.fid)).replace(
         "/year-in-review?",
         "/api/og/year-in-review/farcaster.png?",
-      )
+      ) + `&end=${data.end}`
     : "";
 
   function goToChapter(index: number) {
+    if (index < 0 || index >= chapterTitles.length || index === page) return;
     setPage(index);
-    requestAnimationFrame(() => chapterHeading.current?.focus());
+    requestAnimationFrame(() => {
+      const heading = chapterHeading.current;
+      heading?.focus({ preventScroll: true });
+      const panel = heading?.closest("section");
+      if (panel && panel.getBoundingClientRect().top < 0) panel.scrollIntoView();
+    });
   }
 
   const pager = (
@@ -242,6 +240,9 @@ export function YearReviewExplorer({
       <button type="button" disabled={page === 0} onClick={() => goToChapter(page - 1)}>
         ‹ Previous
       </button>
+      <span className="year-review-meta">
+        {page + 1} / {chapterTitles.length}
+      </span>
       <div>
         {chapterTitles.map((title, index) => (
           <button
@@ -250,6 +251,7 @@ export function YearReviewExplorer({
             aria-current={index === page ? "page" : undefined}
             aria-label={title}
             onClick={() => goToChapter(index)}
+            title={title}
           >
             {index + 1}
           </button>
@@ -261,8 +263,48 @@ export function YearReviewExplorer({
     </nav>
   );
 
+  const controls = (
+    <>
+      <ShareActions placement={isFinale ? "below" : "header"} disabled={false} onShare={share} heading="Share recap" />
+      {shareError && (
+        <p role="status" className="notice">
+          {shareError}
+        </p>
+      )}
+    </>
+  );
+  function metric([label, value]: [string, number], index: number) {
+    return (
+      <ReviewStat
+        key={label}
+        label={label}
+        value={value}
+        variant={1 + index + page * 2}
+        rating={data?.ratings?.[label]}
+        seed={visualSeed}
+      />
+    );
+  }
   return (
-    <main className="year-review-page">
+    <main
+      className="year-review-page"
+      data-loaded={!!data}
+      onKeyDown={(event) => {
+        if (
+          !data ||
+          event.altKey ||
+          event.ctrlKey ||
+          event.metaKey ||
+          event.shiftKey ||
+          (event.target as HTMLElement).closest("input,textarea,select,[role=dialog], [contenteditable]")
+        )
+          return;
+        if (event.key === "ArrowRight" || event.key === "ArrowLeft") {
+          event.preventDefault();
+          goToChapter(page + (event.key === "ArrowRight" ? 1 : -1));
+        }
+      }}
+    >
       <header className="topbar">
         <Link className="wordmark" href="/">
           <span className="mark" aria-hidden="true">
@@ -274,34 +316,40 @@ export function YearReviewExplorer({
         </Link>
         {draftEdition && <span className="year-review-badge">Draft preview</span>}
       </header>
-      <section className="year-review-hero">
-        <div className="year-review-fireworks">
-          <YearReviewFireworks confetti={16} />
-        </div>
-        <p className="eyebrow">Farcaster · The New Year Edition</p>
-        <h1>
-          <span>{yearReviewYear}</span> in review
-        </h1>
-      </section>
-      <form
-        className="search-form"
-        onSubmit={(event) => {
-          event.preventDefault();
-          if (!busy && !resolved && draft.trim()) apply(draft);
-        }}
-      >
-        <AccountSearch
-          searchId="year-review-account"
-          value={resolved && data.profile.username ? `@${data.profile.username}` : draft}
-          onChange={setDraft}
-          onSelect={apply}
-          onReset={() => apply("")}
-          onShowMe={isMiniApp && fid ? () => apply(fid) : undefined}
-          profile={resolved ? data.profile : undefined}
-          resolved={resolved}
-          busy={busy}
-        />
-      </form>
+      <div className="review-intro">
+        <section className="year-review-hero">
+          {!data && (
+            <>
+              <div className="year-review-fireworks">
+                <YearReviewFireworks seed={visualSeed} confetti={16} />
+              </div>
+              <p className="eyebrow">Farcaster · The New Year Edition</p>
+            </>
+          )}
+          <h1>
+            <span>{yearReviewYear}</span> in review
+          </h1>
+        </section>
+        <form
+          className="search-form"
+          onSubmit={(event) => {
+            event.preventDefault();
+            if (!busy && !resolved && draft.trim()) apply(draft);
+          }}
+        >
+          <AccountSearch
+            searchId="year-review-account"
+            value={resolved && data.profile.username ? `@${data.profile.username}` : draft}
+            onChange={setDraft}
+            onSelect={apply}
+            onReset={() => apply("")}
+            onShowMe={isMiniApp && fid ? () => apply(fid) : undefined}
+            profile={resolved ? data.profile : undefined}
+            resolved={resolved}
+            busy={busy}
+          />
+        </form>
+      </div>
       {busy && (
         <p role="status" className="notice">
           <span className="search-spinner" aria-hidden="true" /> Counting captured activity…
@@ -322,116 +370,143 @@ export function YearReviewExplorer({
               <span key={title} data-state={index === page ? "current" : index < page ? "past" : "future"} />
             ))}
           </div>
-          <div className="year-review-meta">
-            <span>
-              Chapter {page + 1} of {chapterTitles.length}
-            </span>
-          </div>
           {pager}
           {isFinale && (
             <div className="year-review-finale-fireworks" aria-hidden="true">
-              <YearReviewFireworks variant={6} confetti={16} />
+              <YearReviewFireworks seed={visualSeed} variant={6} confetti={16} />
             </div>
           )}
-          <h2 id="year-review-section" ref={chapterHeading} tabIndex={-1}>
-            {chapterTitles[page]}
-          </h2>
-          {section?.description && <p>{section.description}</p>}
-          {section?.kind === "words" ? (
-            section.stats.length ? (
-              <div className="year-review-cloud">
-                <WordCloudCanvas words={section.stats} />
-              </div>
-            ) : (
-              <p className="timeline-empty">No matching words this year.</p>
-            )
-          ) : section?.people ? (
-            section.people.length ? (
-              <ol className="year-review-people">
-                {section.people.map(({ profile, sent, received, mutual }, index) => (
-                  <li key={profile.fid}>
-                    <span className="year-review-person-rank" aria-hidden="true">
-                      {String(index + 1).padStart(2, "0")}
-                    </span>
-                    <span className="result-avatar" aria-hidden="true">
-                      {(profile.username ?? "FC").slice(0, 2).toUpperCase()}
-                      <AvatarImage source={profile.pfp_url} size={42} />
-                    </span>
-                    <div className="year-review-person-name">
-                      <a href={`https://farcaster.xyz/~/profiles/${profile.fid}`} target="_blank" rel="noreferrer">
-                        {profile.username ? `@${profile.username}` : `FID ${profile.fid}`}
-                      </a>
-                      <small>
-                        <NumberText>{sent.toLocaleString("en-US")}</NumberText> sent ·{" "}
-                        <NumberText>{received.toLocaleString("en-US")}</NumberText> received
-                      </small>
-                    </div>
-                    <div className="year-review-person-score">
-                      <NumberText>{mutual.toLocaleString("en-US")}</NumberText>
-                      <small>mutual</small>
-                    </div>
-                  </li>
-                ))}
-              </ol>
-            ) : (
-              <p className="timeline-empty">No mutual interactions captured this year.</p>
-            )
-          ) : section ? (
-            <dl className="year-review-stats" key={section.title}>
-              {section.stats.map(([label, value], index) => (
-                <ReviewStat
-                  key={label}
-                  label={label}
-                  value={value}
-                  variant={1 + index + page * 2}
-                  rating={data.ratings?.[label]}
-                />
-              ))}
-            </dl>
-          ) : null}
-          {section?.post && (
-            <aside className="year-review-top-post" aria-labelledby="year-review-top-post">
-              <div className="year-review-top-post-heading">
-                <div>
-                  <h3 id="year-review-top-post">Most engaged post</h3>
-                  {section.post.postedAt && (
-                    <time dateTime={section.post.postedAt}>
-                      Posted {formatYearReviewPostTime(section.post.postedAt)}
-                    </time>
-                  )}
+          <div
+            className="review-scene"
+            key={page}
+            onTouchStart={(event) => {
+              const touch = event.touches[0];
+              start.current =
+                event.touches.length === 1 && !(event.target as HTMLElement).closest("a,button,input,[role=dialog]")
+                  ? { x: touch.clientX, y: touch.clientY }
+                  : null;
+            }}
+            onTouchEnd={(event) => {
+              const touch = event.changedTouches[0],
+                origin = start.current;
+              start.current = null;
+              if (!origin || !touch || window.getSelection()?.toString()) return;
+              const dx = touch.clientX - origin.x,
+                dy = touch.clientY - origin.y;
+              if (Math.abs(dx) > 60 && Math.abs(dx) > 2 * Math.abs(dy)) goToChapter(page + (dx < 0 ? 1 : -1));
+            }}
+          >
+            <h2 id="year-review-section" ref={chapterHeading} tabIndex={-1}>
+              {chapterTitles[page]}
+            </h2>
+            {section?.description && <p>{section.description}</p>}
+            {section?.kind === "channels" ? (
+              <ReviewChannels channels={data.channels} />
+            ) : section?.kind === "words" ? (
+              section.stats.length ? (
+                <div className="year-review-cloud">
+                  <WordCloudCanvas words={section.stats} />
+                  <ol>
+                    {section.stats.slice(0, 3).map(([word, count]) => (
+                      <li key={word}>
+                        {word} <NumberText>{count.toLocaleString("en-US")}</NumberText>
+                      </li>
+                    ))}
+                  </ol>
                 </div>
-                <p>
-                  <NumberText>{section.post.interactions.toLocaleString("en-US")}</NumberText> interactions
-                </p>
+              ) : (
+                <p className="timeline-empty">No matching words this year.</p>
+              )
+            ) : section?.people ? (
+              <ReviewPeers mutual={section.people} />
+            ) : section?.kind === "connections" ? (
+              <div className="review-connections">
+                {["From you", "To you"].map((direction, i) => (
+                  <div key={direction}>
+                    <h3>{direction}</h3>
+                    <dl className="year-review-stats">
+                      {section.stats.slice(i * 2, i * 2 + 2).map((row, j) => metric(row, i * 2 + j))}
+                    </dl>
+                  </div>
+                ))}
               </div>
-              {section.post.text && <blockquote>{section.post.text}</blockquote>}
-              <a
-                href={section.post.url}
-                target="_blank"
-                rel="noreferrer"
-                onClick={(event) => {
-                  if (!isMiniApp || !section.post) return;
-                  event.preventDefault();
-                  const { hash, url } = section.post;
-                  void sdk.actions
-                    .viewCast({ hash })
-                    .catch(() => sdk.actions.openUrl(url))
-                    .catch(() => {});
-                }}
-              >
-                View post on Farcaster ↗
-              </a>
-            </aside>
-          )}
-          {isFinale && artwork && <RecapArtwork key={artwork} src={artwork} />}
-          <div className="year-review-actions">
-            <ShareActions placement="below" disabled={false} onShare={share} heading="Share recap" />
-            {shareError && (
-              <p role="status" className="notice">
-                {shareError}
+            ) : section ? (
+              <>
+                <div className="review-highlights">
+                  <dl className="year-review-stats review-lead">
+                    {metric(section.stats[section.kind === "outgoing" ? 0 : 3], 0)}
+                  </dl>
+                  <dl className="year-review-stats review-support">
+                    {(section.kind === "outgoing" ? section.stats.slice(1) : section.stats.slice(0, 3)).map((row, i) =>
+                      metric(row, i + 1),
+                    )}
+                  </dl>
+                </div>
+                {section.kind === "outgoing" && <ReviewCalendar data={data} />}
+                {section.stats.some(([label]) => data.ratings?.[label]) && (
+                  <p className="review-cohort">Ranked among accounts active on Farcaster in 2026.</p>
+                )}
+              </>
+            ) : null}
+            {section?.post && (
+              <aside className="year-review-top-post" aria-labelledby="year-review-top-post">
+                <div className="year-review-top-post-heading">
+                  <div>
+                    <h3 id="year-review-top-post">Most engaged post</h3>
+                    {section.post.postedAt && (
+                      <time dateTime={section.post.postedAt}>
+                        Posted {formatYearReviewPostTime(section.post.postedAt)}
+                      </time>
+                    )}
+                  </div>
+                  <p>
+                    <NumberText>{section.post.interactions.toLocaleString("en-US")}</NumberText> interactions
+                  </p>
+                </div>
+                <div className="review-author">
+                  <span className="result-avatar" aria-hidden="true">
+                    {(data.profile.username ?? "FC").slice(0, 2).toUpperCase()}
+                    <AvatarImage source={data.profile.pfp_url} size={36} />
+                  </span>
+                  {data.profile.username ? `@${data.profile.username}` : `FID ${data.profile.fid}`}
+                </div>
+                {section.post.text && <blockquote>{section.post.text}</blockquote>}
+                <a
+                  href={section.post.url}
+                  target="_blank"
+                  rel="noreferrer"
+                  onClick={(event) => {
+                    if (!isMiniApp || !section.post) return;
+                    event.preventDefault();
+                    const { hash, url } = section.post;
+                    void sdk.actions
+                      .viewCast({ hash })
+                      .catch(() => sdk.actions.openUrl(url))
+                      .catch(() => {});
+                  }}
+                >
+                  View post on Farcaster ↗
+                </a>
+              </aside>
+            )}
+            {isFinale && best && (
+              <p className="review-best">
+                {best.label} · <strong>#{best.rank.toLocaleString("en-US")}</strong> · Top{" "}
+                {formatTopPercent.format(best.topPercent / 100)} of active accounts
               </p>
             )}
-            {snapshot && hasActivity && !previewOnly && <OnchainActions snapshot={snapshot} />}
+            {isFinale ? (
+              <YearReviewFinale data={data} artwork={artwork} previewOnly={previewOnly} hasActivity={hasActivity}>
+                {controls}
+              </YearReviewFinale>
+            ) : (
+              <div className="review-share">
+                {controls}
+                <button type="button" onClick={() => goToChapter(sections.length)}>
+                  View recap ↗
+                </button>
+              </div>
+            )}
           </div>
         </section>
       )}

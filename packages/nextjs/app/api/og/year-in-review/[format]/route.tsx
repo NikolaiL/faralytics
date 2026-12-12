@@ -6,7 +6,7 @@ import { OG_FONTS } from "~~/lib/og-fonts";
 import { yearReviewEnd } from "~~/lib/year-review";
 import { yearReviewAccess, yearReviewIsPublic } from "~~/lib/year-review-access";
 import { readYearReview } from "~~/lib/year-review-data";
-import { isProtectedYearReviewShare } from "~~/lib/year-review-share";
+import { isProtectedYearReviewShare, protectedYearReviewShareEnd } from "~~/lib/year-review-share";
 import { reportServerError, withErrorReporting } from "~~/utils/reportServerError";
 
 export const runtime = "nodejs";
@@ -19,7 +19,7 @@ export const GET = withErrorReporting<{ params: Promise<{ format: string }> }>(
     const access = await yearReviewAccess();
     const params = request.nextUrl.searchParams;
     const user = params.get("user") || "";
-    const anchor = params.get("end");
+    const anchor = params.get("end") ?? protectedYearReviewShareEnd(params.get("share"));
     const shared = !!anchor && isProtectedYearReviewShare(user, anchor, params.get("ts"), params.get("share"));
     if (access !== "allowed" && !shared) return new Response(null, { status: access === "locked" ? 401 : 404 });
     try {

@@ -36,13 +36,21 @@ export function YearReviewFireworks({
   height,
   variant = 0,
   confetti = 0,
+  seed = 0,
 }: {
   width?: number;
   height?: number;
   variant?: number;
   confetti?: number;
+  seed?: number;
 }) {
-  const bursts = scenes[variant % scenes.length];
+  const bursts = scenes[(variant + seed) % scenes.length].map((burst, index) => ({
+    ...burst,
+    x: burst.x + (seed ? ((seed >>> (index * 3)) % 35) - 17 : 0),
+    y: burst.y + (seed ? ((seed >>> (index * 5)) % 27) - 13 : 0),
+    size: burst.size * (seed ? 0.85 + ((seed >>> (index * 4)) % 30) / 100 : 1),
+    rays: burst.rays + (seed ? 2 * ((seed >>> (index * 2)) % 4) : 0),
+  }));
   return (
     <svg viewBox="0 0 340 220" width={width} height={height} fill="none" aria-hidden="true">
       <g opacity={confetti ? 0.42 : 1}>

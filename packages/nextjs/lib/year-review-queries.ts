@@ -11,6 +11,12 @@ FROM snapchain.action_messages_by_fid FINAL PREWHERE fid = {fid:UInt64}
 WHERE ${period}
 GROUP BY day ORDER BY day`;
 
+export const yearReviewChannelsSql = `
+SELECT ifNull(parent_url, '') AS parent_url, count() AS casts
+FROM snapchain.action_messages_by_fid FINAL PREWHERE fid = {fid:UInt64}
+WHERE action_type = 'cast' AND ${period}
+GROUP BY parent_url`;
+
 export const yearReviewFollowsSql = `
 SELECT 'out' AS direction, uniqExactIf(target_fid, action_type = 'follow') AS follows,
   uniqExactIf(target_fid, action_type = 'unfollow') AS unfollows

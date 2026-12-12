@@ -58,6 +58,7 @@ type MintInput = { user: string; period: string; end: string } | SnapshotMint;
 type ActionsProps = ({ activity: Activity; snapshot?: never } | { snapshot: SnapshotMint; activity?: never }) & {
   disabled?: boolean;
   autoMint?: boolean;
+  prepareReview?: () => Promise<PreparedNFT>;
 };
 const mintLabels = {
   friendship: "Mint Friendship NFT",
@@ -70,7 +71,7 @@ const mintLabels = {
 };
 type Selection = { kind: "mint" | "coffee"; input: MintInput; resume?: PendingNFT };
 const PENDING_KEY = "faralytics:pending-ipfs-nft";
-function Actions({ activity, snapshot, disabled, autoMint }: ActionsProps) {
+function Actions({ activity, snapshot, disabled, autoMint, prepareReview }: ActionsProps) {
   const { isMiniApp } = useMiniapp();
   const account = useAccount();
   const { connectors, connectAsync } = useConnect();
@@ -115,17 +116,20 @@ function Actions({ activity, snapshot, disabled, autoMint }: ActionsProps) {
         setPrepared(selection.resume.package);
         setPreview(`data:image/png;base64,${selection.resume.package.imageBase64}`);
       } else {
-        void fetch("/api/nft/prepare", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(selection.input),
-          signal: abort.signal,
-        })
-          .then(async (response) => {
-            const body = await response.json();
-            if (!response.ok) throw new Error(body.error);
-            return body as PreparedNFT;
-          })
+        const artwork =
+          prepareReview && "kind" in selection.input && selection.input.kind === "year-review"
+            ? prepareReview()
+            : fetch("/api/nft/prepare", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify(selection.input),
+                signal: abort.signal,
+              }).then(async (response) => {
+                const body = await response.json();
+                if (!response.ok) throw new Error(body.error);
+                return body as PreparedNFT;
+              });
+        void artwork
           .then((value) => {
             if (active) {
               setPrepared(value);
@@ -155,7 +159,7 @@ function Actions({ activity, snapshot, disabled, autoMint }: ActionsProps) {
       document.removeEventListener("keydown", close);
       previousFocus.current?.focus();
     };
-  }, [selection, isMiniApp]);
+  }, [selection, isMiniApp, prepareReview]);
   useEffect(() => {
     if (!showWallets) return;
     let active = true;

@@ -1,5 +1,6 @@
 export const cloudWidth = 1080;
 export const cloudHeight = 478;
+export const cloudCanvasWordLimit = 40;
 const gap = 10;
 const step = 8;
 

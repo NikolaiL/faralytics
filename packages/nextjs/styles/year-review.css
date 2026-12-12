@@ -1,0 +1,203 @@
+.year-review-badge,.year-review-meta{color:#c6b6d8;font-size:12px}
+.year-review-badge{padding:7px 11px;border:1px solid #4c3a5e;border-radius:20px;background:#1b1327}
+.year-review-hero{position:relative;isolation:isolate;overflow:hidden;margin:20px 0 18px;padding:clamp(24px,6vw,68px);border:1px solid #533b6c;border-radius:24px;background:radial-gradient(ellipse at 76% 14%,#3a225d,transparent 56%),linear-gradient(130deg,#21152e,#110d19 66%)}
+.year-review-hero::before{content:"";position:absolute;inset:0;z-index:-1;pointer-events:none;background-image:radial-gradient(#b596f24d 1px,transparent 1px);background-size:16px 16px;mask-image:linear-gradient(120deg,transparent 18%,black)}
+.year-review-hero .eyebrow{margin:0;color:var(--accent);font-size:11px;letter-spacing:.15em;text-transform:uppercase}
+.year-review-hero h1{position:relative;margin:12px 0 0;font-size:clamp(44px,8.8vw,112px);line-height:.9;letter-spacing:-.075em;max-width:7.4em}
+.year-review-hero h1 span{color:var(--accent);font-weight:900}
+.year-review-fireworks{position:absolute;z-index:-1;inset:50% -1% auto auto;width:min(43%,440px);transform:translateY(-50%);filter:drop-shadow(0 0 14px #855dcd99)}
+.year-review-fireworks svg{display:block;width:100%;height:auto}
+.year-review-password{position:relative;max-width:430px;margin-top:16px}
+.year-review-password label{display:block;margin-bottom:8px;color:#dccde9;font-size:14px}
+.year-review-password>div{display:flex;flex-wrap:wrap;gap:8px}
+.year-review-password input,.year-review-password button{min-height:44px;border:1px solid #775b9b;border-radius:9px;padding:8px 12px}
+.year-review-password input{flex:1;min-width:0;background:#171121;color:var(--text);font-size:16px}
+.year-review-password button{background:var(--accent);color:#171e09;font-weight:700}
+.year-review-password [role=alert]{color:#ff896b}
+.year-review-confetti rect{opacity:.28;transform-box:fill-box;transform-origin:center;transform:translate(var(--confetti-x),var(--confetti-y)) rotate(var(--confetti-turn))}
+@media(prefers-reduced-motion:no-preference){
+  .year-review-confetti rect{animation:year-review-confetti-burst 13s infinite}
+}
+@keyframes year-review-confetti-burst{
+  0%{opacity:0;transform:translate(0,0) rotate(0);animation-timing-function:cubic-bezier(.15,.7,.25,1)}
+  12%{opacity:.58;transform:translate(calc(var(--confetti-x)*.72),calc(var(--confetti-y)*.72)) rotate(calc(var(--confetti-turn)*.6));animation-timing-function:ease-out}
+  60%,100%{opacity:0;transform:translate(var(--confetti-x),var(--confetti-y)) rotate(var(--confetti-turn))}
+}
+.year-review-page{max-width:1110px;padding-top:calc(24px + var(--safe-area-inset-top));padding-bottom:calc(24px + var(--safe-area-inset-bottom))}
+.year-review-page[data-loaded=true] .review-intro{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:20px 0 16px}
+.year-review-page[data-loaded=true] .year-review-hero{background:none;margin:0;border:none;padding:0;border-radius:0}
+.year-review-page[data-loaded=true] .year-review-hero:before{display:none}
+.year-review-page[data-loaded=true] h1{font-size:clamp(29px,4.7vw,55px);letter-spacing:-.055em;margin:0;line-height:1.1;max-width:none}
+.year-review-page[data-loaded=true] .search-form{margin:0;width:min(43%,360px)}
+.year-review-page .result-avatar{border-radius:50%}
+.year-review-panel{--lilac:#c9adff;--muted:#b6a6c8;border:1px solid #483358;background:radial-gradient(ellipse at 100% 0,#38244e70,transparent 65%),linear-gradient(140deg,#20162d,#110e17 68%);border-radius:24px;padding:clamp(16px,3vw,32px);scroll-margin-top:12px}
+.year-review-progress{display:flex;gap:6px}
+.year-review-progress span{flex:1;height:4px;border-radius:4px;background:#40314f}
+.year-review-progress [data-state=past]{background:#956edb}
+.year-review-progress [data-state=current]{background:var(--accent);box-shadow:0 0 9px #d6ff3f55}
+.year-review-pager,.year-review-pager>div,.review-formats{display:flex;align-items:center;gap:6px}
+.year-review-meta{display:none}
+.year-review-pager{justify-content:space-between;margin:14px 0 24px}
+.year-review-pager button,.review-formats button,.review-share>button,.year-review-artwork button{min-height:44px;min-width:44px;padding:8px 14px;border:1px solid #534065;border-radius:10px;background:#21182b;color:#ede0ff;font-size:14px;white-space:nowrap;font-weight:600}
+.year-review-pager button:disabled{cursor:default}
+.year-review-pager>div button{background:transparent;border-color:transparent;color:var(--muted);padding:6px}
+.year-review-pager button[aria-current=page],.review-formats button[aria-pressed=true]{background:#392359;color:#decbff;border-color:#a77de4}
+.year-review-pager button:enabled:hover,.review-share>button:hover,.review-formats button:hover{border-color:var(--lilac)}
+.year-review-panel h2{font-size:clamp(26px,4vw,44px);letter-spacing:-.045em;line-height:1.1;margin:0 0 22px;outline:none}
+.year-review-panel p{font-size:14px;color:var(--muted);line-height:1.5}
+.review-scene>h2+p{margin-top:-10px}
+.review-share{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin-top:24px;padding-top:18px;border-top:1px solid #392a47}
+.review-share .share-actions{display:flex;flex-direction:row;align-items:center;gap:14px;margin:0}
+.review-share>button{margin-left:auto;color:var(--accent)}
+.review-share .notice,.year-review-actions .notice{overflow-wrap:anywhere;max-width:100%}
+.review-share .share-buttons button,.year-review-actions .share-buttons button{min-height:44px}
+.review-highlights{display:grid;grid-template-columns:1.2fr 3fr;gap:12px}
+.year-review-stats{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:0;min-width:0}
+.review-lead{grid-template-columns:minmax(0,1fr)}
+.review-support{grid-template-columns:repeat(3,minmax(0,1fr))}
+.year-review-stats>div{container-type:inline-size;position:relative;isolation:isolate;display:flex;flex-direction:column;overflow:hidden;gap:8px;min-width:0;border-radius:16px;border:1px solid #443055;background:linear-gradient(135deg,#2a1c39,#191222)}
+.review-lead>div{background:radial-gradient(ellipse at 95% 0,#7746ad,#3b215b 65%);border-color:#956dc9}
+.year-review-stat-fireworks{position:absolute;z-index:-1;right:-14%;top:-18%;width:94%;opacity:.5;pointer-events:none}
+.year-review-stats>div:nth-child(even) .year-review-stat-fireworks{top:28%;right:15%;transform:rotate(-18deg)}
+.year-review-stat-fireworks svg{display:block;width:100%;height:auto}
+.year-review-stats dt{font-size:clamp(12px,1.5vw,16px);color:#e3d5f8;text-align:center;padding:16px 5px 0;overflow-wrap:anywhere}
+.year-review-stat-value{display:grid;flex:1;place-items:center;min-height:1.25em;margin:0 0 10px;text-align:center;font-size:min(20cqw,44px,var(--digit-limit));letter-spacing:-.045em}
+.review-lead .year-review-stat-value{color:var(--accent);font-size:min(29cqw,76px,var(--digit-limit))}
+.year-review-rating{margin:0}
+.year-review-percentile{position:relative;isolation:isolate;display:flex;align-items:center;justify-content:space-between;gap:3px;min-height:29px;padding:6px min(5cqw,14px);background:#241832;color:var(--text);font-size:clamp(10px,6.8cqw,13px);font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap}
+.year-review-percentile-fill{position:absolute;inset:0;z-index:-1;background:#62418a;transform-origin:left;transition:transform .7s ease-out}
+.year-review-percentile-value{color:var(--accent)}
+.year-review-panel .review-cohort{font-size:12px;margin:14px 0 0}
+.review-calendar{margin:22px 0 0;min-width:0}
+.review-calendar figcaption,.review-calendar figcaption>span+span{display:flex;align-items:center;gap:4px;justify-content:space-between}
+.review-calendar figcaption{font-size:15px;line-height:1.5;margin-bottom:12px;color:#e0d1f4;flex-wrap:wrap;gap:8px}
+.review-calendar figcaption .numeric-value{color:var(--accent)}
+.review-calendar-stats{display:flex;flex-wrap:wrap;gap:2px 16px}
+.review-calendar figcaption>span+span,.review-months{color:var(--muted);font-size:11px;font-weight:400}
+.review-calendar i{width:10px;height:10px;border-radius:2px}
+.review-calendar svg{display:block;width:100%}
+.review-grid{display:grid;grid-template-columns:100%}
+.review-half{grid-area:1/1;position:relative;left:calc(100% * var(--offset) / var(--columns));width:calc(100% * var(--weeks) / var(--columns))}
+.review-months{position:relative;height:20px}
+.review-months span{position:absolute}
+.review-grid svg{pointer-events:none}
+.review-grid rect{pointer-events:visiblePainted}
+.year-review-top-post{margin-top:18px;padding:clamp(16px,3vw,28px);border-radius:16px;background:linear-gradient(120deg,#36204e,#211630)}
+.year-review-top-post-heading{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 16px}
+.year-review-top-post h3,.review-channels h3{margin:0;font-size:18px;color:var(--lilac)}
+.year-review-top-post time{display:block;margin-top:5px;color:#cab7df;font-size:13px}
+.year-review-top-post-heading p{margin:0;color:#f3e4ff}
+.year-review-top-post-heading .numeric-value{color:var(--accent);font-size:24px}
+.review-author{display:flex;align-items:center;gap:10px;font-weight:700;overflow-wrap:anywhere;margin:20px 0 12px}
+.year-review-top-post blockquote{margin:0 0 12px;font-size:clamp(17px,2.3vw,24px);letter-spacing:-.018em;line-height:1.43;overflow-wrap:anywhere;white-space:pre-wrap}
+.year-review-top-post a{display:inline-flex;align-items:center;min-height:44px;color:var(--lilac);font-size:14px;font-weight:700}
+.review-connections{display:grid;gap:18px}
+.review-connections>div{display:grid;align-items:center;grid-template-columns:22% 1fr;gap:14px}
+.review-connections h3{font-size:clamp(19px,3vw,30px);letter-spacing:-.04em;margin:0;color:var(--lilac)}
+.review-connections>div+div h3,.review-connections>div+div dl>div:first-child dd{color:var(--accent)}
+.review-connections dd{font-size:min(23cqw,54px,var(--digit-limit));margin-bottom:18px}
+.review-connections dl>div:first-child dd{color:var(--lilac)}
+.review-channels{display:grid;grid-template-columns:4fr 6fr;gap:clamp(16px,4vw,48px);align-items:center}
+.review-channel-total{padding:28px 20px;background:radial-gradient(ellipse at 100% 0,#4c2e75,#26173a 80%);border-radius:20px}
+.review-channel-total>strong{display:block;font-size:clamp(48px,8vw,84px);color:var(--accent);letter-spacing:-.06em;overflow-wrap:anywhere}
+.review-channel-total>span{font-size:19px}
+.review-channel-total p{margin:16px 0 0}
+.review-channel-total p+p{margin-top:4px}
+.review-channels ol{list-style:none;padding:0;margin:10px 0 0}
+.review-channels a{display:grid;grid-template-columns:42px minmax(0,1fr) auto;align-items:center;gap:5px 14px;font-weight:700;padding:9px 0;overflow-wrap:anywhere}
+.review-channels .result-avatar{grid-row:span 2;width:42px;height:42px}
+.review-channel-track{grid-column:2/-1;height:6px;background:#39274c;border-radius:8px}
+.review-channel-track i{display:block;height:100%;border-radius:inherit;background:var(--lilac);transform-origin:left}
+.review-channels li:first-child i{background:var(--accent)}
+.year-review-cloud{padding:8px 0}
+.year-review-cloud ol{display:flex;justify-content:center;flex-wrap:wrap;gap:10px 26px;list-style:none;margin:16px 0 0;padding:0}
+.year-review-cloud li{overflow-wrap:anywhere;color:var(--lilac)}
+.year-review-cloud .numeric-value{color:var(--accent);margin-left:4px}
+.year-review-people{display:grid;gap:0 24px;grid-template-columns:repeat(2,minmax(0,1fr));list-style:none;padding:0;margin:22px 0}
+.year-review-people a{display:grid;grid-template-columns:auto auto minmax(0,1fr) auto;align-items:center;gap:12px;padding:14px 0;border-bottom:1px solid #39294a}
+.year-review-people a:hover .year-review-person-name strong{color:var(--accent)}
+.year-review-people .result-avatar{width:48px;height:48px;outline:2px solid #51376e}
+.year-review-person-rank,.year-review-person-name small,.year-review-person-score small{color:#bcabce;font-size:12px}
+.year-review-person-name{overflow-wrap:anywhere}
+.year-review-person-name strong{color:#e2d2ff;font-size:16px}
+.year-review-person-name small,.year-review-person-score small{display:block;margin-top:4px}
+.year-review-person-score{text-align:right;color:var(--accent);font-size:23px}
+.year-review-people li:first-child{grid-column:1/-1;background:radial-gradient(ellipse at 55% 0,#4b2b70,#21172e);border-radius:18px;margin-bottom:8px}
+.year-review-people li:first-child a{max-width:600px;padding:20px;margin:auto;border:0;gap:22px}
+.year-review-people li:first-child .result-avatar{width:88px;height:88px;outline:3px solid var(--lilac);font-size:25px}
+.year-review-people li:first-child strong{font-size:clamp(20px,3vw,30px)}
+.year-review-people li:first-child .year-review-person-score{font-size:36px}
+.year-review-finale{position:relative;isolation:isolate;background:radial-gradient(ellipse at 50% 12%,#382159,#15101c 72%)}
+.year-review-finale-fireworks{position:absolute;inset:0 0 auto;z-index:-1;display:grid;justify-items:center;pointer-events:none;opacity:.46}
+.year-review-finale-fireworks svg{display:block;width:min(85%,480px);height:auto}
+.year-review-finale h2,.review-best{text-align:center}
+.year-review-finale h2{color:var(--accent);font-size:clamp(28px,5vw,60px);font-weight:900}
+.review-best strong{color:var(--accent)}
+.review-finish{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(315px,1fr);gap:24px;align-items:center}
+.review-formats{justify-content:center;margin-bottom:12px}
+.review-formats button{font-size:13px}
+.year-review-artwork{position:relative;width:100%;aspect-ratio:3/2;margin:0;overflow:hidden;border:1px solid var(--border);border-radius:14px;background:var(--bg)}
+.year-review-artwork[data-format=x]{aspect-ratio:2}
+.year-review-artwork[data-format=square]{aspect-ratio:1}
+.year-review-artwork img{display:block;width:100%;height:auto}
+.year-review-artwork p{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;gap:10px;margin:0;padding:12px;text-align:center}
+.year-review-actions .share-buttons{width:100%}
+.year-review-actions .share-buttons button{flex:auto;padding-inline:5px}
+.year-review-actions .onchain-actions{grid-template-columns:1fr}
+.year-review-actions .onchain-actions button span span{display:inline}
+.year-review-actions .coffee-button{background:transparent}
+.year-review-actions .review-toast{color:var(--lilac);text-align:center;font-size:18px}
+@container (width < 155px){.year-review-percentile{flex-direction:column;gap:1px}}
+@media(prefers-reduced-motion:no-preference){
+.review-scene{animation:review-enter .45s ease-out}
+.review-channel-track i{animation:review-fill .65s ease-out}
+}
+@keyframes review-enter{from{opacity:.35;transform:translateY(8px)}to{opacity:1;transform:none}}
+@keyframes review-fill{from{transform:scaleX(0)}}
+@media(max-width:820px){
+.review-highlights,.review-channels,.review-finish,.year-review-people{grid-template-columns:minmax(0,1fr)}
+.year-review-actions{width:min(100%,510px);margin:auto}
+.year-review-actions .share-actions.share-actions-below{margin-top:0}
+.review-share .share-actions p{display:none}
+.review-lead .year-review-stat-value{font-size:min(clamp(44px,10vw,70px),var(--digit-limit))}
+.review-lead .year-review-stat-fireworks{width:min(58%,220px);right:-8%;top:-12%}
+.review-channel-total{padding:14px}
+.review-channel-total>strong{display:inline;margin-right:10px;font-size:38px}
+.review-channel-total>span{font-size:16px}
+.review-channel-total p:first-of-type{display:block}
+.review-channel-total p{margin:8px 0 0}
+}
+@media(max-width:720px){
+.year-review-page{padding-inline:max(12px,var(--safe-area-inset-left)) max(12px,var(--safe-area-inset-right));padding-top:calc(14px + var(--safe-area-inset-top))}
+.year-review-page[data-loaded=true] .review-intro{flex-direction:column;align-items:stretch;margin:12px 0;gap:10px}
+.year-review-page[data-loaded=true] h1{font-size:25px}
+.year-review-page[data-loaded=true] .search-form{width:100%;max-width:none}
+.year-review-page .search-field{min-height:48px;padding-block:1px}
+.year-review-fireworks{inset:12px -24px auto auto;width:64%;transform:none;opacity:.52}
+.year-review-hero h1{max-width:5em}
+.year-review-pager>div{display:none}
+.year-review-meta{display:block;font-variant-numeric:tabular-nums;letter-spacing:.1em}
+.year-review-pager{margin:12px 0 18px}
+.year-review-panel{padding:14px;border-radius:18px}
+.year-review-panel h2{margin-bottom:16px}
+.year-review-stats,.review-highlights{gap:6px}
+.year-review-stats dt{font-size:12px;padding-top:12px}
+.review-support .year-review-stat-value{font-size:min(23cqw,32px,var(--digit-limit))}
+.review-grid{gap:14px}
+.review-calendar figcaption{font-size:13px}
+.review-calendar figcaption>span+span{display:none}
+.review-half{grid-area:auto;left:0;width:100%}
+.review-connections>div{grid-template-columns:minmax(0,1fr);gap:8px}
+.year-review-people a,.year-review-people li:first-child a{gap:8px}
+.year-review-people .result-avatar{width:38px;height:38px}
+.year-review-people li:first-child a{padding:14px 9px}
+.year-review-people li:first-child .result-avatar{width:50px;height:50px}
+.year-review-people li:first-child strong{font-size:17px}
+.year-review-people li:first-child .year-review-person-score{font-size:22px}
+.year-review-person-name strong{font-size:14px}
+.year-review-person-score{font-size:18px}
+.year-review-person-name small,.year-review-person-score small{font-size:11px}
+.review-formats button,.review-share>button{font-size:12px;padding-inline:10px}
+.review-share{gap:5px}
+.year-review-actions .share-buttons button{white-space:normal;min-width:0}
+}

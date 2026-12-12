@@ -6,8 +6,9 @@ import { query } from "~~/lib/clickhouse";
 import { loadProfiles } from "~~/lib/profile-data";
 import { readWordCounts } from "~~/lib/word-cloud-data";
 import { farcasterEpoch } from "~~/lib/word-cloud";
-import { yearReviewStart, type YearReview, type YearReviewRating } from "~~/lib/year-review";
+import { yearReviewStart, matchedReviewRatings, type YearReview, type ReviewRankRow } from "~~/lib/year-review";
 import {
+  yearReviewChannelsSql,
   yearReviewFollowsSql,
   yearReviewMutualSql,
   yearReviewOutgoingSql,
@@ -15,37 +16,54 @@ import {
   yearReviewRatingsSql,
   yearReviewReceivedSql,
 } from "~~/lib/year-review-queries";
+import { summarizeChannels, type ChannelPosts } from "~~/lib/year-review-channels";
+import { channelDirectory } from "~~/lib/year-review-directory";
+import { reportServerError } from "~~/utils/reportServerError";
+
+async function readChannels(params: Record<string, string>) {
+  try {
+    const rows = await query<ChannelPosts>(yearReviewChannelsSql, params, { timeoutMs: 5000 });
+    return summarizeChannels(rows, rows.some((row) => row.parent_url) ? await channelDirectory() : new Map());
+  } catch (error) {
+    reportServerError(error, "/api/year-in-review/channels");
+    return null;
+  }
+}
 
 type Counts = { casts: number; replies: number; recasts: number; likes: number };
 type Received = YearReview["received"] & { cast_hash: string; all_casts: number };
 type Mutual = { fid: string; sent: number; received: number; mutual: number };
 
-export const readYearReviewRatings = unstable_cache(
-  (fid: string, end: string) =>
-    query<YearReviewRating & { metric: number; score: number }>(
-      yearReviewRatingsSql,
-      { fid, end },
-      { timeoutMs: 4000 },
-    ),
+const readYearReviewRatings = unstable_cache(
+  (fid: string, end: string) => query<ReviewRankRow>(yearReviewRatingsSql, { fid, end }, { timeoutMs: 4000 }),
   ["year-review-ratings-active-v2"],
   { revalidate: 300 },
 );
 
+// Reuse processed thumbnails (including failed relays) across FC, X and NFT renders.
+const reviewAvatar = unstable_cache(
+  async (url: string) => {
+    const bytes = await loadAvatar(url);
+    return bytes ? `data:image/png;base64,${bytes.toString("base64")}` : null;
+  },
+  ["year-review-avatar-v1"],
+  { revalidate: 900 },
+);
+
 export function loadYearReviewAvatars(data: YearReview) {
   return Promise.all(
-    [data.profile, ...data.mutual.map(({ profile }) => profile)].map(async ({ pfp_url }) => {
-      const bytes = await loadAvatar(pfp_url);
-      return bytes ? `data:image/png;base64,${bytes.toString("base64")}` : null;
-    }),
+    [data.profile, ...data.mutual.map(({ profile }) => profile)].map(({ pfp_url }) =>
+      pfp_url ? reviewAvatar(pfp_url) : null,
+    ),
   );
 }
 
-export const readYearReview = unstable_cache(
+const readReviewTotals = unstable_cache(
   async (fid: string, end: string): Promise<YearReview> => {
     const params = { fid, start: yearReviewStart, end };
     const startSecond = utcDate(yearReviewStart).getTime() / 1000 - farcasterEpoch;
     const lastSecond = utcDate(end).getTime() / 1000 - farcasterEpoch + 86399;
-    const [sent, receivedRows, follows, [words], [profile], [status], peers] = await Promise.all([
+    const [sent, receivedRows, follows, [words], [profile], [status], peers, channels] = await Promise.all([
       query<Counts & { day: string; actions: number }>(yearReviewOutgoingSql, params),
       query<Received>(yearReviewReceivedSql, params, { timeoutMs: 35000 }),
       query<{ direction: "in" | "out"; follows: number; unfollows: number }>(yearReviewFollowsSql, params),
@@ -57,16 +75,11 @@ export const readYearReview = unstable_cache(
         { timeoutMs: 4000 },
       ).catch(() => []),
       query<Mutual>(yearReviewMutualSql, params, { timeoutMs: 30000 }),
+      readChannels(params),
     ]);
     const count = (field: keyof Counts) => sent.reduce((sum, row) => sum + Number(row[field]), 0);
-    const { activeDays, longestStreak } = summarize(
-      fillDays(
-        sent.map(({ day, actions }) => ({ day, actions: Number(actions) })),
-        yearReviewStart,
-        end,
-        end,
-      ),
-    );
+    const days = sent.map(({ day, actions }) => ({ day, actions: Number(actions) }));
+    const { activeDays, longestStreak } = summarize(fillDays(days, yearReviewStart, end, end));
     const incoming = follows.find(({ direction }) => direction === "in");
     const outgoing = follows.find(({ direction }) => direction === "out");
     const received = receivedRows.find((row) => Number(row.all_casts) === 1);
@@ -100,6 +113,8 @@ export const readYearReview = unstable_cache(
     return {
       profile,
       end,
+      days,
+      channels,
       activity: {
         casts: count("casts"),
         replies: count("replies"),
@@ -131,6 +146,17 @@ export const readYearReview = unstable_cache(
       coverage: status?.coverage ?? "Older pruned or deleted actions may be unavailable.",
     };
   },
-  ["year-review-2026-v6"],
+  ["year-review-2026-v7"],
   { revalidate: 900 },
 );
+
+export async function readYearReview(fid: string, end: string): Promise<YearReview> {
+  const [data, ranked] = await Promise.all([
+    readReviewTotals(fid, end),
+    readYearReviewRatings(fid, end).catch((error) => {
+      reportServerError(error, "/api/year-in-review/ratings");
+      return [];
+    }),
+  ]);
+  return { ...data, ratings: matchedReviewRatings(data, ranked) };
+}
