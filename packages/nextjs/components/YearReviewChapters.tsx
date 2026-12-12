@@ -1,7 +1,13 @@
 import { AvatarImage } from "~~/components/AvatarImage";
 import { NumberText } from "~~/components/NumberText";
 import { colorLevel, fillDays, grid, PURPLES, utcDate } from "~~/lib/activity";
-import { activeDayPercent, yearReviewStart, yearReviewYear, type YearReview } from "~~/lib/year-review";
+import {
+  activeDayPercent,
+  reviewRankLabel,
+  yearReviewStart,
+  yearReviewYear,
+  type YearReview,
+} from "~~/lib/year-review";
 
 const number = (n: number) => n.toLocaleString("en-US");
 
@@ -18,6 +24,9 @@ export function ReviewCalendar({ data }: { data: YearReview }) {
           <span>
             Active on <NumberText>{activeDayPercent(data)}</NumberText> of{" "}
             {data.end.endsWith("12-31") ? "days" : "days so far"}
+            {data.ratings?.["Active days"] && (
+              <strong className="review-inline-rank">{reviewRankLabel(data.ratings["Active days"])}</strong>
+            )}
           </span>
           <span>
             Longest streak <NumberText>{number(data.activity.longestStreak)}</NumberText>{" "}
@@ -80,7 +89,7 @@ export function ReviewCalendar({ data }: { data: YearReview }) {
   );
 }
 
-export function ReviewChannels({ channels }: Pick<YearReview, "channels">) {
+export function ReviewChannels({ channels, channelRanks }: Pick<YearReview, "channels" | "channelRanks">) {
   if (!channels) return <p className="timeline-empty">Channel data is temporarily unavailable.</p>;
   const { count, posts, top, main, unknown, other } = channels;
   if (!posts && !main && !unknown) return <p className="timeline-empty">No original posts recorded in 2026.</p>;
@@ -92,14 +101,6 @@ export function ReviewChannels({ channels }: Pick<YearReview, "channels">) {
           {posts === 1 ? "original post" : "original posts"} in <NumberText>{number(count)}</NumberText>{" "}
           {count === 1 ? "channel" : "channels"}
         </span>
-        <p>
-          Main feed <NumberText>{number(main)}</NumberText>
-        </p>
-        {!!unknown && (
-          <p>
-            Unmatched contexts <NumberText>{number(unknown)}</NumberText>
-          </p>
-        )}
       </div>
       {top.length ? (
         <div>
@@ -112,7 +113,14 @@ export function ReviewChannels({ channels }: Pick<YearReview, "channels">) {
                     {id[0].toUpperCase()}
                     <AvatarImage source={imageUrl} size={44} />
                   </span>
-                  <span>/{id}</span>
+                  <span>
+                    /{id}
+                    {channelRanks?.[id] && (
+                      <strong className="review-inline-rank" aria-label={`Rank ${number(channelRanks[id])} in /${id}`}>
+                        #{number(channelRanks[id])}
+                      </strong>
+                    )}
+                  </span>
                   <strong className="numeric-value">{number(posts)}</strong>
                   <span className="review-channel-track">
                     <i style={{ width: (posts / top[0].posts) * 100 + "%" }} />

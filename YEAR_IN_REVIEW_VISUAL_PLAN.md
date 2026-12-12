@@ -14,7 +14,7 @@ Let one fact lead each chapter. Keep the Faralytics arrow, dark background, purp
 6. **The Magnificent Seven** uses portraits and explains the lower-of-two-counts rule.
 7. **Your 2026, captured.** shows a personal highlight and the three actual outputs. “Here’s to 2027!” works as a closing toast after the recap, where it cannot be mistaken for the review year.
 
-The first two chapters include inline rankings. Progress bars animate on screen. Share images use compact rank and Top labels for original casts, replies sent and likes received. The square NFT carries the full eight eligible figures. Rankings appear only when the snapshot matches the cutoff and score. Active days stay off all three images.
+Each chapter includes rankings where data is available. Channels show position within each channel. Your words shows the combined posting rank. The peer chapter includes a separate mentions rank. Progress bars animate on screen. Share images use compact rank and Top labels for original casts, replies sent and likes received. The square NFT also shows response and connection ranks, active-day percentage and rank, and the leading channel position. Rankings appear only when the snapshot matches the cutoff and score. The two social images omit active days.
 
 The desktop and mobile versions keep navigation above the changing content. Calendar months wrap into two halves on small screens. Captions wrap between statistics. A separate preview for each format makes the differences visible before the user shares or mints.
 

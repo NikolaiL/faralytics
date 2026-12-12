@@ -10,6 +10,8 @@ export type YearReview = {
   profile: Profile;
   end: string;
   ratings?: Record<string, YearReviewRating>;
+  mentionsReceived?: number;
+  channelRanks?: Record<string, number>;
   days: { day: string; actions: number }[];
   channels: ReturnType<typeof summarizeChannels> | null;
   activity: {
@@ -110,6 +112,14 @@ export function yearReviewShareText(
   return formatShareText(`${intro}${mentionLine}\n\n${credit}`, target);
 }
 
+export function yearReviewComposerUrl(target: Exclude<ShareTarget, "copy">, text: string, url: string) {
+  const compose = new URL(target === "x" ? "https://x.com/intent/post" : "https://farcaster.xyz/~/compose");
+  // Farcaster web calls decodeURIComponent again after reading the text query parameter.
+  compose.searchParams.set("text", target === "farcaster" ? text.replaceAll("%", "%25") : text);
+  compose.searchParams.set(target === "x" ? "url" : "embeds[]", url);
+  return compose.toString();
+}
+
 export function yearReviewSections(data: YearReview) {
   return [
     {
@@ -178,19 +188,44 @@ export function bestReviewRating(data: YearReview, ratings: Record<string, YearR
     .sort((a, b) => a.topPercent - b.topPercent)[0];
 }
 
-export type ReviewRankRow = YearReviewRating & { metric: number; score: number };
-export function matchedReviewRatings(data: YearReview, ranked: ReviewRankRow[]) {
-  const stats = ratedReviewStats(data);
+export type ReviewRankRow = { metric: number; score: number; rank: number };
+export type ReviewFrequency = { score: number; accounts: number };
+
+export function positionRating(rank: number, population: number): YearReviewRating | undefined {
+  if (!Number.isSafeInteger(rank) || rank < 1 || rank > population || !Number.isSafeInteger(population)) return;
+  return {
+    rank,
+    topPercent: (100 * rank) / population,
+    percentile: (100 * (population - rank)) / Math.max(population - 1, 1),
+  };
+}
+
+// Frequency tables keep exact ties together. Zero scores do not get a position.
+export function frequencyRating(score: number, rows: ReviewFrequency[], population: number) {
+  if (!score || !rows.some((r) => Number(r.score) === score)) return;
+  const ahead = rows.reduce((n, r) => n + (Number(r.score) > score ? Number(r.accounts) : 0), 0);
+  const tied = Number(rows.find((r) => Number(r.score) === score)!.accounts);
+  const rating = positionRating(ahead + 1, population);
+  if (!rating || ahead + tied > population) return;
+  return {
+    ...rating,
+    topPercent: (100 * (ahead + tied)) / population,
+    percentile: (100 * (population - ahead - tied)) / Math.max(population - 1, 1),
+  };
+}
+
+export function matchedReviewRatings(data: YearReview, ranked: ReviewRankRow[], population: number) {
+  const stats: [string, number][] = [
+    ...ratedReviewStats(data).slice(0, 7),
+    ["Casts and replies", data.activity.casts + data.activity.replies],
+    ["Mentions received", data.mentionsReceived ?? 0],
+    ...yearReviewSections(data).find((s) => s.kind === "connections")!.stats,
+  ];
   const ratings: Record<string, YearReviewRating> = {};
   for (const row of ranked) {
     const stat = stats[Number(row.metric) - 1];
-    if (stat && stat[1] === Number(row.score)) {
-      ratings[stat[0]] = {
-        rank: Number(row.rank),
-        percentile: Number(row.percentile),
-        topPercent: Number(row.topPercent),
-      };
-    }
+    const rating = positionRating(Number(row.rank), population);
+    if (stat && stat[1] > 0 && stat[1] === Number(row.score) && rating) ratings[stat[0]] = rating;
   }
   return ratings;
 }

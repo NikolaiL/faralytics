@@ -68,6 +68,9 @@
 .year-review-percentile-fill{position:absolute;inset:0;z-index:-1;background:#62418a;transform-origin:left;transition:transform .7s ease-out}
 .year-review-percentile-value{color:var(--accent)}
 .year-review-panel .review-cohort{font-size:12px;margin:14px 0 0}
+.review-inline-rank{display:inline-block;margin-inline-start:8px;font-size:12px;color:var(--accent);font-variant-numeric:tabular-nums}
+.year-review-panel .review-context{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:5px 12px;padding:12px 16px;margin:0 0 18px;border-radius:12px;background:#302040;color:var(--text)}
+.review-context strong{color:var(--accent)}
 .review-calendar{margin:22px 0 0;min-width:0}
 .review-calendar figcaption,.review-calendar figcaption>span+span{display:flex;align-items:center;gap:4px;justify-content:space-between}
 .review-calendar figcaption{font-size:15px;line-height:1.5;margin-bottom:12px;color:#e0d1f4;flex-wrap:wrap;gap:8px}
@@ -95,14 +98,12 @@
 .review-connections>div{display:grid;align-items:center;grid-template-columns:22% 1fr;gap:14px}
 .review-connections h3{font-size:clamp(19px,3vw,30px);letter-spacing:-.04em;margin:0;color:var(--lilac)}
 .review-connections>div+div h3,.review-connections>div+div dl>div:first-child dd{color:var(--accent)}
-.review-connections dd{font-size:min(23cqw,54px,var(--digit-limit));margin-bottom:18px}
+.review-connections .year-review-stat-value{font-size:min(23cqw,54px,var(--digit-limit));margin-bottom:18px}
 .review-connections dl>div:first-child dd{color:var(--lilac)}
 .review-channels{display:grid;grid-template-columns:4fr 6fr;gap:clamp(16px,4vw,48px);align-items:center}
 .review-channel-total{padding:28px 20px;background:radial-gradient(ellipse at 100% 0,#4c2e75,#26173a 80%);border-radius:20px}
 .review-channel-total>strong{display:block;font-size:clamp(48px,8vw,84px);color:var(--accent);letter-spacing:-.06em;overflow-wrap:anywhere}
 .review-channel-total>span{font-size:19px}
-.review-channel-total p{margin:16px 0 0}
-.review-channel-total p+p{margin-top:4px}
 .review-channels ol{list-style:none;padding:0;margin:10px 0 0}
 .review-channels a{display:grid;grid-template-columns:42px minmax(0,1fr) auto;align-items:center;gap:5px 14px;font-weight:700;padding:9px 0;overflow-wrap:anywhere}
 .review-channels .result-avatar{grid-row:span 2;width:42px;height:42px}
@@ -164,8 +165,6 @@
 .review-channel-total{padding:14px}
 .review-channel-total>strong{display:inline;margin-right:10px;font-size:38px}
 .review-channel-total>span{font-size:16px}
-.review-channel-total p:first-of-type{display:block}
-.review-channel-total p{margin:8px 0 0}
 }
 @media(max-width:720px){
 .year-review-page{padding-inline:max(12px,var(--safe-area-inset-left)) max(12px,var(--safe-area-inset-right));padding-top:calc(14px + var(--safe-area-inset-top))}

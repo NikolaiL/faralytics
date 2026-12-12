@@ -4,6 +4,7 @@ import { createHmac } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { runInNewContext } from "node:vm";
+import * as sql from "../packages/nextjs/lib/year-review-queries.ts";
 import * as review from "../packages/nextjs/lib/year-review.ts";
 import * as activity from "../packages/nextjs/lib/activity.ts";
 import * as cloudLayout from "../packages/nextjs/lib/word-cloud-layout.ts";
@@ -156,13 +157,17 @@ test("square artwork uses the Activity daily grid and masks dates after its cuto
     { day: "2026-01-01", actions: 10 }, { day: "2026-02-02", actions: 99999 },
   ]});
   const rectangles: any[] = [];
+  const text: string[] = [];
   function visit(node: any) {
     if (Array.isArray(node)) return node.forEach(visit);
     if (!node || typeof node !== "object") return;
+    if (node.type === "span") text.push([node.props.children].flat().filter(v => typeof v === "string").join(""));
     if (node.type === "rect") rectangles.push(node);
     visit(node.props?.children);
   }
   visit(tree);
+  assert.ok(text.includes("Active days · 3.1%"));
+  assert.ok(!text.some(s => /longest streak/i.test(s)));
   assert.equal(rectangles.length, 365);
   const january = rectangles.find(node => node.key === "2026-01-01");
   assert.equal(january.props.x, 0);
@@ -213,6 +218,18 @@ test("Farcaster self-shares mention up to seven peers and X keeps only its credi
   assert.ok(new TextEncoder().encode(yearReviewShareText(long, "farcaster", "366713")).length <= 320);
 });
 
+test("Farcaster desktop can decode the recap percentage twice while X reads it once", () => {
+  const text = "@example’s 2026 in review.\n\nActive on 92.5% of days so far · Top 0.02%";
+  const link = "https://faralytics.vercel.app/year-in-review?user=366713&ts=1797039410348&share=example";
+  const fc = new URL(review.yearReviewComposerUrl("farcaster", text, link));
+  assert.match(fc.search, /92\.5%2525/);
+  assert.equal(decodeURIComponent(fc.searchParams.get("text")!), text);
+  assert.equal(fc.searchParams.get("embeds[]"), link);
+  const x = new URL(review.yearReviewComposerUrl("x", text, link));
+  assert.equal(x.searchParams.get("text"), text);
+  assert.equal(x.searchParams.get("url"), link);
+});
+
 test("What you did opens the recap without moving the eight ClickHouse rating positions", () => {
   const data: review.YearReview = {
     profile: { fid: "37", username: null, display_name: null }, end: "2026-12-11",
@@ -228,9 +245,10 @@ test("What you did opens the recap without moving the eight ClickHouse rating po
   assert.equal(review.activeDayPercent({ ...data, end:"2026-01-03" }), "66.7%");
   assert.equal(review.activeDayPercent({ ...data, end:"2026-12-31" }), "0.5%");
   const ranks=review.matchedReviewRatings(data, [
-    {metric:1,score:99,rank:1,topPercent:0.01,percentile:99},
-    {metric:7,score:70,rank:23,topPercent:0.032,percentile:99.9},
-  ]);
+    {metric:1,score:99,rank:1},
+    {metric:7,score:70,rank:23},
+    {metric:13,score:0,rank:10},
+  ], 72000);
   assert.deepEqual(Object.keys(ranks),["Likes received"]);
   assert.equal(review.reviewRankLabel(ranks["Likes received"]),"#23 · Top 0.03%");
   assert.deepEqual(review.ratedReviewStats(data), [
@@ -258,4 +276,37 @@ test("channels resolve exact parent URLs, merge aliases and rank before limiting
   assert.deepEqual(result.top.map(row => [row.id, row.posts]), [["a",8],["f",6],["e",5],["d",4],["c",3]]);
   assert.deepEqual([result.main, result.unknown, result.posts, result.count, result.other], [29,51,28,6,2]);
   assert.deepEqual(summarizeChannels([], directory), { main: 0, unknown: 0, posts: 0, count: 0, other: 0, top: [] });
+});
+
+
+test("yearly ranks distinguish Top Casters positions, follow directions and exact ties", () => {
+  const data = {
+    activity: { casts: 10, replies: 20, recasts: 30, likes: 40 },
+    received: { replies: 50, recasts: 60, likes: 70, people: 0 },
+    follows: { followed: 5, unfollowed: 2, followedYou: 1, unfollowedYou: 3 },
+    mentionsReceived: 17,
+  } as review.YearReview;
+  const rows = [30,17,5,2,1,3].map((score,i) => ({metric:i+8,score,rank:i+1}));
+  const ratings = review.matchedReviewRatings(data,rows,100);
+  assert.deepEqual(Object.keys(ratings), ["Casts and replies","Mentions received","People you followed","People you unfollowed","People who followed you","People who unfollowed you"]);
+  assert.equal(ratings["People who followed you"].rank,5);
+  assert.equal(ratings["People who unfollowed you"].topPercent,6);
+  assert.deepEqual(review.matchedReviewRatings(data,rows,0),{});
+  const frequencies = [{score:10,accounts:4},{score:5,accounts:2}];
+  assert.deepEqual(review.frequencyRating(5,frequencies,100),{rank:5,percentile:9400/99,topPercent:6});
+  assert.equal(review.frequencyRating(0,frequencies,100),undefined);
+  assert.equal(review.frequencyRating(6,frequencies,100),undefined);
+});
+
+test("all-post response ranks and distinct follows use the correct yearly source and cutoff", () => {
+  assert.match(sql.yearReviewReceivedSql,/FROM snapchain.received_actions FINAL/);
+  assert.doesNotMatch(sql.yearReviewReceivedSql,/parent_hash|cast_hash/);
+  assert.match(sql.yearReviewReceivedSql,/fid != recipient_fid/);
+  assert.match(sql.yearReviewTopPostSql,/empty\(parent_hash\)/);
+  assert.match(sql.yearReviewRatingsSql,/FROM farcaster.top_casters_daily/);
+  assert.match(sql.yearReviewRatingsSql,/day BETWEEN \{start:Date\} AND \{end:Date\}/);
+  assert.match(sql.yearReviewFollowRanksSql,/FROM farcaster.unique_follow_counts_yearly/);
+  assert.match(sql.yearReviewFollowRanksSql,/through = \{end:Date\}/);
+  for(const q of [sql.yearReviewRatingsSql,sql.yearReviewChannelRanksSql,sql.yearReviewFollowRanksSql])
+    assert.match(q,/ORDER BY score DESC, fid ASC/);
 });

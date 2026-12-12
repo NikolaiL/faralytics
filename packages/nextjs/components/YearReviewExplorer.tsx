@@ -18,10 +18,12 @@ import { PURPLES } from "~~/lib/activity";
 import { LOGO_PIXELS } from "~~/lib/brand";
 import type { ShareTarget } from "~~/lib/share-credit";
 import {
+  reviewRankLabel,
   bestReviewRating,
   hasReviewActivity,
   topPercentFormat,
   formatYearReviewPostTime,
+  yearReviewComposerUrl,
   yearReviewPath,
   yearReviewSections,
   yearReviewShareText,
@@ -204,10 +206,7 @@ export function YearReviewExplorer({
         /* Fall back to the web composer. */
       }
     }
-    const compose = new URL(target === "x" ? "https://x.com/intent/post" : "https://farcaster.xyz/~/compose");
-    compose.searchParams.set("text", text);
-    compose.searchParams.set(target === "x" ? "url" : "embeds[]", url);
-    window.open(compose.toString(), "_blank", "noopener,noreferrer");
+    window.open(yearReviewComposerUrl(target, text, url), "_blank", "noopener,noreferrer");
   }
 
   const sections = data ? yearReviewSections(data) : [];
@@ -215,7 +214,12 @@ export function YearReviewExplorer({
   const chapterTitles = [...sections.map(({ title }) => title), finaleTitle];
   const isFinale = page === sections.length;
   const hasActivity = !!data && hasReviewActivity(data);
-  const best = data && isFinale ? bestReviewRating(data, data.ratings) : undefined;
+  const best = data && bestReviewRating(data, data.ratings);
+  const contextLabel =
+    section?.kind === "words" ? "Casts and replies" : section?.kind === "people" ? "Mentions received" : undefined;
+  const contextRank = contextLabel && data?.ratings?.[contextLabel];
+  const contextValue =
+    data && (section?.kind === "words" ? data.activity.casts + data.activity.replies : data.mentionsReceived);
   const start = useRef<{ x: number; y: number } | null>(null);
   const artwork = data
     ? (data.sharePath || yearReviewPath(data.profile.fid)).replace(
@@ -399,9 +403,17 @@ export function YearReviewExplorer({
             <h2 id="year-review-section" ref={chapterHeading} tabIndex={-1}>
               {chapterTitles[page]}
             </h2>
+            {contextRank && contextValue && (
+              <p className="review-context">
+                <span>
+                  {contextLabel} · <NumberText>{contextValue.toLocaleString("en-US")}</NumberText>
+                </span>
+                <strong>{reviewRankLabel(contextRank)}</strong>
+              </p>
+            )}
             {section?.description && <p>{section.description}</p>}
             {section?.kind === "channels" ? (
-              <ReviewChannels channels={data.channels} />
+              <ReviewChannels channels={data.channels} channelRanks={data.channelRanks} />
             ) : section?.kind === "words" ? (
               section.stats.length ? (
                 <div className="year-review-cloud">
@@ -443,11 +455,11 @@ export function YearReviewExplorer({
                   </dl>
                 </div>
                 {section.kind === "outgoing" && <ReviewCalendar data={data} />}
-                {section.stats.some(([label]) => data.ratings?.[label]) && (
-                  <p className="review-cohort">Ranked among accounts active on Farcaster in 2026.</p>
-                )}
               </>
             ) : null}
+            {section && section.kind !== "words" && section.stats.some(([label]) => data.ratings?.[label]) && (
+              <p className="review-cohort">Ranked among accounts active on Farcaster in 2026.</p>
+            )}
             {section?.post && (
               <aside className="year-review-top-post" aria-labelledby="year-review-top-post">
                 <div className="year-review-top-post-heading">
@@ -489,12 +501,16 @@ export function YearReviewExplorer({
                 </a>
               </aside>
             )}
-            {isFinale && best && (
-              <p className="review-best">
-                {best.label} · <strong>#{best.rank.toLocaleString("en-US")}</strong> · Top{" "}
-                {formatTopPercent.format(best.topPercent / 100)} of active accounts
-              </p>
-            )}
+            {best &&
+              (isFinale ||
+                (contextLabel && !contextRank) ||
+                (section?.kind === "channels" && !Object.keys(data.channelRanks ?? {}).length) ||
+                (section?.kind === "connections" && !section.stats.some(([label]) => data.ratings?.[label]))) && (
+                <p className="review-best">
+                  {best.label} · <strong>#{best.rank.toLocaleString("en-US")}</strong> · Top{" "}
+                  {formatTopPercent.format(best.topPercent / 100)} of active accounts
+                </p>
+              )}
             {isFinale ? (
               <YearReviewFinale data={data} artwork={artwork} previewOnly={previewOnly} hasActivity={hasActivity}>
                 {controls}

@@ -98,3 +98,23 @@ The existing `received_actions` covers replies, likes/recasts and their undo act
 Install 006 first using the writer, then run [007_live_cast_recipients_backfill.sql](007_live_cast_recipients_backfill.sql) sequentially with `--param_partition=0` through 15. Each partition uses two threads, a 6 GB memory bound and a ten-minute timeout, and excludes future timestamps. The replacing key plus distinct pointer reads make insert/backfill overlap and repeat runs safe. Initial production backfill completed all 16 source partitions at about 6–7 seconds each. The app’s SELECT-only connection needs read access to the new table; no writer credentials enter the app.
 
 `CLICKHOUSE_BIN=/path/to/clickhouse bash db/clickhouse/test-live-cast-recipients.sh` verifies live inserts, backfill overlap/repetition, quote UInt64 precision, repeated tags, reply classification, future/revoked/non-cast exclusion and correction of canonical references in an isolated local database. The fixture was also executed with an isolated ClickHouse Local directory on the writer.
+
+## Unique follow and unfollow counts
+
+[008_unique_follow_counts.sql](008_unique_follow_counts.sql) creates a daily replacement materialized view and a read-only projection, `farcaster.unique_follow_counts_yearly`. The first supported year is 2026. Each UTC year has one row per FID involved in follow or unfollow events through the last completed UTC day. It stores four distinct counterpart counts. A repeat follow of the same person counts once in that year. A follow and unfollow of that person each count once. Summing daily unique counts would double-count across days.
+
+The 00:01 UTC job groups by year, actor, target and action type before expanding the two directions. It reads `snapchain.action_messages FINAL` with a 4 GiB memory cap and a five-minute timeout. Replacement incorporates corrections and late arrivals. The view retains one cutoff per year. For an older review date the app reads the actor/recipient indexes directly. Top Casters and sync ingestion are unchanged.
+
+Run `CLICKHOUSE_BIN=/path/to/clickhouse bash db/clickhouse/test-unique-follow-counts.sh` for the isolated fixture. Apply 008 with the writer connection, then initialize and check the view.
+
+```sql
+SYSTEM REFRESH VIEW snapchain.unique_follow_counts_yearly_refresh;
+SYSTEM WAIT VIEW snapchain.unique_follow_counts_yearly_refresh;
+SELECT status, last_success_time, next_refresh_time, written_rows
+FROM system.view_refreshes
+WHERE database='snapchain' AND view='unique_follow_counts_yearly_refresh';
+SELECT year, through, count(), sum(followed) = sum(followed_you), sum(unfollowed) = sum(unfollowed_you)
+FROM farcaster.unique_follow_counts_yearly GROUP BY year, through;
+```
+
+Installed December 12, 2026. First refresh covered December 11 and wrote 786,457 rows. Both balance checks passed.

@@ -6,7 +6,13 @@ import { ogChartLayout } from "~~/lib/og-layout";
 import { cloudCanvasWordLimit, cloudHeight } from "~~/lib/word-cloud-layout";
 import { renderWordCloud } from "~~/lib/word-cloud-artwork";
 import { loadYearReviewAvatars } from "~~/lib/year-review-data";
-import { reviewRankLabel, formatYearReviewPostTime, yearReviewVisualSeed, type YearReview } from "~~/lib/year-review";
+import {
+  activeDayPercent,
+  reviewRankLabel,
+  formatYearReviewPostTime,
+  yearReviewVisualSeed,
+  type YearReview,
+} from "~~/lib/year-review";
 
 const colors = { accent: "#d6ff3f", purple: "#b596f2", text: "#f4effa", muted: "#b6a7c7" };
 const number = (value: number) => value.toLocaleString("en-US");
@@ -169,11 +175,12 @@ export async function prepareYearReviewSquare(data: YearReview) {
         </div>
         <div style={{ display: "flex", flexDirection: "column", alignItems: "flex-end", gap: 5 }}>
           <span style={{ color: colors.purple, fontSize: 13, letterSpacing: 2 }}>THE NEW YEAR EDITION</span>
-          <span style={{ fontSize: 22, fontWeight: 700 }}>
-            {data.activity.longestStreak
-              ? `Longest streak · ${number(data.activity.longestStreak)} ${data.activity.longestStreak === 1 ? "day" : "days"}`
-              : "Your year, captured."}
-          </span>
+          <span style={{ fontSize: 22, fontWeight: 700 }}>Active days · {activeDayPercent(data)}</span>
+          {data.ratings?.["Active days"] && (
+            <span style={{ fontWeight: 700, fontSize: 15, color: colors.accent }}>
+              {reviewRankLabel(data.ratings["Active days"])}
+            </span>
+          )}
         </div>
       </div>
       <div
@@ -250,6 +257,7 @@ export async function prepareYearReviewSquare(data: YearReview) {
       <div style={{ display: "flex", gap: 14, height: 246, marginTop: 14 }}>
         <Panel title="How you’ve connected" seed={seed} variant={3}>
           <Metrics
+            ratings={data.ratings}
             entries={[
               ["People you followed", data.follows.followed],
               ["People you unfollowed", data.follows.unfollowed],
@@ -285,7 +293,10 @@ export async function prepareYearReviewSquare(data: YearReview) {
                   color: colors.purple,
                 }}
               >
-                Top · /{data.channels.top[0].id}
+                {data.channelRanks?.[data.channels.top[0].id]
+                  ? "#" + number(data.channelRanks[data.channels.top[0].id]) + " in "
+                  : "Top · "}
+                /{data.channels.top[0].id}
               </span>
             </div>
           )}

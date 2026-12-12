@@ -23,7 +23,7 @@ The review has six content chapters and a finale.
 | What you did | Original casts lead, supported by replies, recasts and likes sent. The daily Activity heatmap sits here. Its caption shows the share of completed UTC days with activity and the longest streak. |
 | How people responded | Replies, recasts and likes received, plus distinct responders. A full-width Most engaged post shows text, UTC posting time, interaction count and a cast link. |
 | How you’ve connected | Separate groups for people the account followed or unfollowed and people who followed or unfollowed it. |
-| Your channels | Original channel posts, number of channels, five most used channels and remaining posts. |
+| Your channels | Show only posts in recognized channels, with the total, channel count, five most used channels and posts in other channels. Keep main-feed and unmatched counts internal. |
 | Your words | Word cloud with up to 40 words. |
 | The Magnificent Seven | Up to seven peers ranked by `min(sent, received)`. Shows portraits, usernames, both directions and the mutual score. |
 | Your 2026, captured. | Strongest available positive result, Farcaster, X and NFT previews, sharing and, when enabled, mint and coffee controls. “Here’s to 2027!” closes the recap. |
@@ -54,15 +54,15 @@ The rejected zoom-in/zoom-out treatment is not the intended effect.
 
 ## Metric definitions and query sources
 
-[year-review-data.ts](packages/nextjs/lib/year-review-data.ts) assembles the review using parameterized SQL from [year-review-queries.ts](packages/nextjs/lib/year-review-queries.ts). Independent reads run concurrently. All renderers use `readYearReview`, which combines totals cached for **900 seconds** (`year-review-2026-v7`) with ratings cached separately for **300 seconds** (`year-review-ratings-active-v2`). The HTTP data response is private/no-store despite these server-side caches.
+[year-review-data.ts](packages/nextjs/lib/year-review-data.ts) assembles the review using parameterized SQL from [year-review-queries.ts](packages/nextjs/lib/year-review-queries.ts). Independent reads run concurrently. All renderers use `readYearReview`, which combines totals cached for **900 seconds** (`year-review-2026-v8`) with ratings cached separately for **300 seconds** (`year-review-top-casters-v1` and `year-review-follow-ranks-v1`). The HTTP data response is private/no-store despite these server-side caches.
 
 | Data | Source and meaning |
 | --- | --- |
 | Outgoing activity | `snapchain.action_messages_by_fid FINAL`, grouped by UTC day. Count action types for casts/replies/recasts/likes. All captured action types contribute to active days and streaks; these are not cast-only streaks. Zero-fill the review period before summarizing. |
-| Responses | `snapchain.received_actions FINAL` identifies candidate message IDs; canonical `snapchain.messages FINAL` supplies replies and reactions with operation `merge` or `prune`. Exclude the account's own actions. Both response time and original-post publication must fall inside the review period; the post must be an original cast, not a reply. |
-| Distinct people | Unique responding actors across the qualifying posts, not the sum of daily unique counts. |
-| Most engaged post | Original cast with the largest sum of qualifying replies, likes and recasts. Uses the same response scope. Text is limited to 512 characters; posting time is formatted in UTC. Cast opens with SDK `viewCast` inside Farcaster, with URL fallback. |
-| Follow figures | `uniqExactIf` counterpart FIDs from actor-indexed outgoing and recipient-indexed incoming actions. These are distinct people per action kind, not net followers or event totals. Someone can count under both followed and unfollowed. |
+| Responses | Count captured positive replies, recasts and likes received in the review period on all content, including replies and older posts. Use `snapchain.received_actions FINAL`, exclude self and zero FIDs, and count by response time. A later unlike does not subtract a captured like. |
+| Distinct people | Unique non-self accounts that sent one or more of those responses over the full period. |
+| Most engaged post | Separate original-post highlight. Match canonical replies and reactions to original posts made in the review year. Both timestamps must be in the review period. Show the highest-scoring post, UTC publication time and up to 512 characters. The cast opens via SDK `viewCast` or URL fallback. |
+| Follow figures | Read the four unique counterpart counts from `farcaster.unique_follow_counts_yearly` at the matching cutoff. Otherwise use `uniqExactIf` on the actor and recipient indexes. An account can appear in both follow and unfollow counts. |
 | Channels | Group original casts from `snapchain.action_messages_by_fid FINAL` by `parent_url` for the same FID and UTC window. Resolve exact URL matches through the [Farcaster directory](https://api.farcaster.xyz/v2/all-channels), merge aliases by channel ID and rank before taking five. Count empty and unmatched parents separately. No reply ancestry inference. |
 | Words | Shared `readWordCounts` query over captured text, using Farcaster epoch seconds and the review cutoff. Shared stopword/token rules, plural normalization and short-word filtering apply; exact GM/GN are explicitly retained and displayed uppercase. |
 | Magnificent Seven | Shared `interactionEventsSql` combines outgoing reply/mention/reaction/follow actions, received actions and incoming mentions. Includes unlike/unrecast/unfollow actions as well as positive actions. Deduplicate `(peer, timestamp, hash, direction)`, exclude self/zero peers, filter to the year, rank by the smaller direction count and retain seven with a positive mutual score. A reply that also mentions its recipient counts once for that peer. |
@@ -70,46 +70,16 @@ The rejected zoom-in/zoom-out treatment is not the intended effect.
 
 The channel directory has a one-day in-memory cache per warm server instance, a shared in-flight fetch, a six-second timeout and a 16 MB response limit. An optional channel failure leaves the rest of the review usable. Avatar thumbnails are cached separately for 900 seconds.
 
-Do not replace the received-post query with a generic incoming-total sum: that would lose its original-post publication rule. Likewise, daily unique people cannot be summed to obtain yearly unique people.
-
-The shared interaction ranking intentionally describes captured interaction events; it is not the same canonical/current-state calculation as the received-post totals.
-
 ## Rankings and ClickHouse snapshots
 
-Eight metrics have ratings: original casts, replies sent, recasts sent, likes sent, replies received, recasts received, likes received and distinct people. Active days, longest streak, follow figures and words currently have no ratings. Web cards show bars. The recap artwork prints rank and Top percentage beside or below each eligible figure. The finale highlights the best available rating for a nonzero score. Keep the score array keyed to outgoing and response metrics independently of chapter order.
+All seven chapters and all three artwork formats use the same server-side review data. Web cards show rank, Top percentage and a progress bar. The two social formats show three positions. The square NFT shows activity, responses, follows and the leading channel's posting rank when available. Zero scores and mismatched or missing ranking results omit the label.
 
-The denominator is **distinct FIDs with any captured outgoing action in the review year through the cutoff**, taken from the daily snapshot. Do not use Snapchain's registration count or maximum FID. Accounts with zero for a specific metric remain in the cohort if they have another captured action.
-
-[004_year_review_ratings.sql](db/clickhouse/004_year_review_ratings.sql) defines a dependency chain of refreshable replacement materialized views:
-
-| Snapshot | Purpose |
-| --- | --- |
-| `snapchain.year_review_activity_daily` | One row per active FID/day with all-action count and the four outgoing metric counts. |
-| `snapchain.year_review_metric_scores` | One array of eight scores per cohort FID, with cutoff and generation timestamp. Received metrics join canonical response messages to qualifying original casts. |
-| `snapchain.year_review_metric_histogram` | Account counts by cutoff, generation, metric and score, making individual rank lookups inexpensive. |
-
-Refresh starts daily at **02:00 UTC**; scores depend on daily activity and histogram depends on scores. These views replace snapshots atomically rather than APPEND. They retain the **latest cutoff only**, not historical ratings for every requested `end` date.
-
-Score array order is part of the API contract:
-
-1. Original casts
-2. Replies sent
-3. Recasts sent
-4. Likes sent
-5. Replies received
-6. Recasts received
-7. Likes received
-8. Distinct people
-
-For a subject score `s` and cohort size `N`:
-
-- `rank = 1 + count(score > s)`; ties share rank.
-- `percentile = 100 × count(score < s) / max(N - 1, 1)`; this drives the bar.
-- `topPercent = 100 × count(score >= s) / N`; this drives the Top label, includes ties and the subject, and never gives the best account a misleading zero share.
-
-The query joins histogram and subject by **cutoff and generation**. The API additionally requires the snapshot score to equal the live displayed metric before attaching its rating. Older cutoffs, a pending refresh, backfill changes or optional rating-query failures can therefore yield a valid recap with **no ranking**. Preserve this guard rather than displaying stale ranks. Optional ranking failures are reported without breaking the review.
-
-Use `ALL INNER JOIN` for response-to-original-post matching in the scores refresh; an `ANY` join previously lost multiple matching response actions in the fixture.
+- [005_top_casters.sql](db/clickhouse/005_top_casters.sql) supplies hourly `farcaster.top_casters_daily` rows. Sum by FID from January 1 through the last complete UTC day. For positive scores, order by descending score then ascending numeric FID, matching Top Casters. SQL slots 1–7 are original casts, replies sent, recasts sent, likes sent, replies received, recasts received and likes received. Slot 8 combines original casts and replies for Your words. Slot 9 shows mentions received on The Magnificent Seven, independently of the peer list and its mutual scores.
+- [008_unique_follow_counts.sql](db/clickhouse/008_unique_follow_counts.sql) supplies slots 10–13 for distinct people followed, unfollowed, following the subject and unfollowing the subject. Refresh runs daily at 00:01 UTC. Use the exact year and cutoff. Older cutoffs and the window before refresh can still show figures without their ranks.
+- For a position `r`, display `100 × r / N` as Top percentage, and fill the bar by `100 × (N − r) / max(N − 1, 1)`. The denominator `N` is the number of distinct accounts with any outgoing activity during the review period. Read the daily table in [004_year_review_ratings.sql](db/clickhouse/004_year_review_ratings.sql), supplemented by days beyond its last snapshot from `snapchain.action_messages FINAL`. This covers the daily 02:00 UTC refresh gap. The old eight-score and histogram snapshots have different response definitions and are no longer used by the recap.
+- Active days and distinct responders use frequency tables cached per cutoff for one hour. Equal scores share the first position and the Top percentage includes all ties. Count unique responding FIDs over the full period. Summing daily distinct counts would double-count people.
+- Each top channel shows the subject’s position among authors posting original casts in that channel. The query matches directory URLs by SHA-256 digest and checks the channel score before showing the position. No network-wide percentile is attached to channel ranks.
+- The finale highlights the best available positive score among the first two chapters. The best rank also provides context when a later chapter lacks its own eligible score.
 
 ## Mention pipeline and materialized-view decisions
 
@@ -151,13 +121,15 @@ Inside Farcaster use native `composeCast`; elsewhere use the web composer. X use
 - Farcaster: `@nikolaii.eth` and `@viniapp`.
 - X: `@NikolaiLeb` and `@viniapp_xyz`.
 
+The Farcaster desktop composer decodes the text parameter a second time. In `yearReviewComposerUrl`, escape literal percent signs before passing text to `URLSearchParams` so `92.5%2525` displays as `92.5%`. Leave native SDK text, X text and the embedded URL alone.
+
 ## Recap artwork and minting
 
 The finale offers three labeled previews. The two social images come from `prepareYearReviewOg`. The NFT artwork comes from `prepareYearReviewSquare`. All use the same profile, daily cutoff, matched ratings and visual seed.
 
 - Farcaster (1200×800) and X (1200×600) highlight original casts, replies sent and likes received. Each matching snapshot adds a rank and Top percentage below the figure. Both include the word cloud and peer portraits where available. Farcaster also shows the most engaged post and its UTC publication time.
-- The square NFT (1200×1200) includes the Activity heatmap with future dates masked, longest streak, eight ranked metrics, follow figures, channel highlights, words, top post and peer portraits when available. Other tools retain their existing formats.
-- All three omit the active-day figure. The share text and first chapter retain the percentage. The NFT metadata retains the raw count.
+- The square NFT (1200×1200) includes the Activity heatmap with future dates masked, the active-day percentage and rank, eight ranked metrics, four ranked follow figures, channel highlights, words, top post and peer portraits when available. Other tools retain their existing formats.
+- The two social images omit active days. The square NFT, share text and first chapter show the percentage of completed days. The NFT metadata retains the raw count.
 - The canvas and artwork select the same first 40 words via `cloudCanvasWordLimit`. Positions can differ with browser and server font measurements.
 - The footer timestamp is the UTC render time. The data cutoff is carried in the request and metadata.
 
@@ -200,7 +172,7 @@ Run `node scripts/preview-year-review-square.cjs 366713 37` against a local artw
 
 Use the existing **writer/administrator** maintenance connection for schema work; the app's verified-HTTPS ClickHouse reader stays SELECT-only. Never broaden reader credentials or put them in client code. Preserve source ingestion and its cursors/journal. Install mention capture before backfilling; run partitions sequentially with the migration's resource bounds.
 
-After installing ranking migration 004, run and wait in dependency order:
+Install migrations 004, 005 and 008 on the writer. See [database operations](db/clickhouse/README.md) for the Top Casters and unique follow refreshes. The original 004 chain refreshes in dependency order.
 
 ```sql
 SYSTEM REFRESH VIEW snapchain.year_review_activity_daily_refresh;
@@ -225,6 +197,7 @@ yarn lint
 yarn build
 CLICKHOUSE_BIN=/path/to/clickhouse bash db/clickhouse/test-mentions.sh
 CLICKHOUSE_BIN=/path/to/clickhouse bash db/clickhouse/test-year-review-ratings.sh
+CLICKHOUSE_BIN=/path/to/clickhouse bash db/clickhouse/test-unique-follow-counts.sh
 ```
 
 The ClickHouse fixtures use isolated databases and cover duplicates/versions, removals, late arrivals, mention exclusions, score/cohort semantics and histogram rankings. They require a native ClickHouse binary; no app dependency should be added for them.
