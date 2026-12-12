@@ -13,7 +13,7 @@ function sign(user: string, end: string, ts: string) {
 }
 
 export function protectedYearReviewSharePath(user: string, end: string) {
-  if (!process.env.YEAR_REVIEW_PASSWORD) return undefined;
+  if (process.env.YEAR_REVIEW_ENABLED === "1" || !process.env.YEAR_REVIEW_PASSWORD) return undefined;
   const ts = String(Date.now());
   const token = sign(user, end, ts);
   return token ? yearReviewPath(user, ts, `${end}.${token}`) : null;
@@ -28,7 +28,6 @@ export function protectedYearReviewShareEnd(token: unknown, legacyEnd?: unknown)
 
 export function isProtectedYearReviewShare(user: unknown, end: string, ts: unknown, token: unknown) {
   if (
-    !process.env.YEAR_REVIEW_PASSWORD ||
     typeof user !== "string" ||
     !validFid(user) ||
     typeof ts !== "string" ||

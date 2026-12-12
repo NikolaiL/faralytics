@@ -18,6 +18,38 @@ const accent = "#d6ff3f",
   muted = "#c0aed7";
 const number = (value: number) => value.toLocaleString("en-US");
 
+export function GenericYearReviewOg({ height }: { height: 600 | 800 }) {
+  const compact = height === 600;
+  return (
+    <div
+      style={{
+        display: "flex",
+        flexDirection: "column",
+        justifyContent: "space-between",
+        width: 1200,
+        height,
+        padding: compact ? "44px 64px" : "64px",
+        backgroundImage:
+          "radial-gradient(ellipse at 78% 40%,#522d85,transparent 59%),linear-gradient(130deg,#241632,#0d0b12 75%)",
+        fontFamily: "FaralyticsSans",
+        color: "#f5f0fc",
+      }}
+    >
+      <div style={{ display: "flex", position: "absolute", right: -48, top: (height - 478) / 2 }}>
+        <YearReviewFireworks width={740} height={478} />
+      </div>
+      <OgLogo />
+      <div style={{ display: "flex", flexDirection: "column", fontWeight: 900, lineHeight: 1 }}>
+        <div style={{ display: "flex", color: accent, fontSize: compact ? 174 : 196, letterSpacing: -8 }}>
+          {yearReviewYear}
+        </div>
+        <div style={{ display: "flex", fontSize: compact ? 96 : 108, letterSpacing: -4 }}>in review</div>
+      </div>
+      <div style={{ display: "flex", color: lilac, fontWeight: 700, fontSize: 36 }}>See your year on Farcaster</div>
+    </div>
+  );
+}
+
 export async function prepareYearReviewOg(data: YearReview, height: 600 | 800 = 800) {
   const [avatars, cloud] = await Promise.all([
     loadYearReviewAvatars(data),

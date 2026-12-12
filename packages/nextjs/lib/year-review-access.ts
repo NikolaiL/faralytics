@@ -9,15 +9,17 @@ const matches = (actual: string, expected: string) => timingSafeEqual(digest(act
 const session = (password: string, name: string) => createHmac("sha256", password).update(name).digest("hex");
 
 export function yearReviewIsPublic() {
-  return process.env.YEAR_REVIEW_ENABLED === "1" && !process.env.YEAR_REVIEW_PASSWORD;
+  const { YEAR_REVIEW_ENABLED, YEAR_REVIEW_PASSWORD, VERCEL, VERCEL_ENV } = process.env;
+  return YEAR_REVIEW_ENABLED === "1" || (!VERCEL && !VERCEL_ENV && !YEAR_REVIEW_PASSWORD);
 }
 
 export function yearReviewCanMint() {
-  return yearReviewIsPublic() || !!process.env.YEAR_REVIEW_PASSWORD;
+  return process.env.YEAR_REVIEW_ENABLED === "1" || !!process.env.YEAR_REVIEW_PASSWORD;
 }
 
 export async function yearReviewAccess() {
-  const { VERCEL, VERCEL_ENV, YEAR_REVIEW_PREVIEW, YEAR_REVIEW_PASSWORD } = process.env;
+  if (yearReviewIsPublic()) return "allowed";
+  const { VERCEL_ENV, YEAR_REVIEW_PREVIEW, YEAR_REVIEW_PASSWORD } = process.env;
   if (YEAR_REVIEW_PASSWORD) {
     const jar = await cookies();
     const unlocked = [cookieName, embeddedCookieName].some((name) =>
@@ -25,14 +27,13 @@ export async function yearReviewAccess() {
     );
     return unlocked ? "allowed" : "locked";
   }
-  const local = !VERCEL && !VERCEL_ENV;
   const preview = VERCEL_ENV === "preview" && YEAR_REVIEW_PREVIEW === "1";
-  return local || preview || yearReviewIsPublic() ? "allowed" : "hidden";
+  return preview ? "allowed" : "hidden";
 }
 
 export async function unlockYearReview(input: string, secure: boolean) {
   const password = process.env.YEAR_REVIEW_PASSWORD;
-  if (!password || !matches(input, password)) return false;
+  if (yearReviewIsPublic() || !password || !matches(input, password)) return false;
   const jar = await cookies();
   jar.set(cookieName, session(password, cookieName), {
     httpOnly: true,

@@ -28,14 +28,14 @@ test("year review uses complete UTC days and stops at the end of 2026", () => {
 
 const require = createRequire(new URL("../packages/nextjs/package.json", import.meta.url));
 const ts = require("typescript");
-function moduleFrom(path: string, mocks: Record<string, unknown>) {
+function moduleFrom(path: string, mocks: Record<string, unknown>, env: Record<string, string> = {}) {
   const code = ts.transpileModule(readFileSync(new URL(`../packages/nextjs/${path}`, import.meta.url), "utf8"), {
     compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX, target: ts.ScriptTarget.ES2022 },
   }).outputText;
   const module = { exports: {} as any };
   runInNewContext(code, {
     module, exports: module.exports, Buffer, URL, URLSearchParams, Response,
-    process: { env: { YEAR_REVIEW_PASSWORD: "test password", YEAR_REVIEW_SHARE_SECRET: "test signing key" } },
+    process: { env: { YEAR_REVIEW_PASSWORD: "test password", YEAR_REVIEW_SHARE_SECRET: "test signing key", ...env } },
     require: (id: string) => Object.hasOwn(mocks, id) ? mocks[id] : require(id),
   });
   return module.exports;
@@ -43,6 +43,39 @@ function moduleFrom(path: string, mocks: Record<string, unknown>) {
 
 const shares = moduleFrom("lib/year-review-share.ts", {
   "server-only": {}, "~~/lib/activity": activity, "~~/lib/year-review": review,
+});
+
+test("public review needs no cookies or new signatures and embeds generic and personal artwork", async () => {
+  const env = { VERCEL_ENV: "production", YEAR_REVIEW_ENABLED: "1" };
+  const access = moduleFrom("lib/year-review-access.ts", { "server-only": {}, "next/headers": {} }, env);
+  assert.equal(await access.yearReviewAccess(), "allowed");
+  assert.equal(await access.unlockYearReview("test password", true), false);
+  const publicShares = moduleFrom("lib/year-review-share.ts", {
+    "server-only": {}, "~~/lib/activity": activity, "~~/lib/year-review": review,
+  }, env);
+  assert.equal(publicShares.protectedYearReviewSharePath("366713", "2026-11-07"), undefined);
+  const page = moduleFrom("app/year-in-review/page.tsx", {
+    "~~/styles/year-review.css": {}, "~~/components/YearReviewExplorer": {}, "~~/components/YearReviewFireworks": {},
+    "~~/lib/year-review": review, "~~/lib/year-review-share": publicShares, "~~/lib/year-review-access": access,
+  }, env);
+  for (const params of [{}, { fid: "366713" }, { user: "366713" }]) {
+    const user = params.fid || params.user || null;
+    const props = { searchParams: Promise.resolve(params) };
+    assert.equal((await page.default(props)).props.initialUser, user || "");
+    const metadata = await page.generateMetadata(props);
+    for (const tag of ["fc:miniapp", "fc:frame"]) {
+      const embed = JSON.parse(metadata.other[tag]);
+      assert.equal(embed.imageUrl, metadata.openGraph.images[0].url);
+      const launch = new URL(embed.button.action.url);
+      assert.equal(launch.pathname + launch.search, user ? "/year-in-review?user=366713" : "/year-in-review");
+    }
+    for (const [format, image] of [["farcaster", metadata.openGraph.images[0].url], ["x", metadata.twitter.images[0]]]) {
+      const url = new URL(image);
+      assert.equal(url.pathname, `/api/og/year-in-review/${format}.png`);
+      assert.equal(url.searchParams.get("user"), user);
+      assert.equal(url.searchParams.get("end"), user ? yearReviewEnd(undefined) : null);
+    }
+  }
 });
 
 test("live review share URLs retain their signed artwork cutoff without an end parameter", async () => {

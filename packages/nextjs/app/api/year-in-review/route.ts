@@ -31,7 +31,7 @@ export const GET = withErrorReporting("/api/year-in-review", async (request) => 
   try {
     const params = request.nextUrl.searchParams;
     const end = yearReviewEnd(undefined);
-    const fid = await resolveAccount(params.get("user") || "");
+    const fid = await resolveAccount(params.get("user") || params.get("fid") || "");
     const data = await readYearReview(fid, end);
     return Response.json(
       { ...data, sharePath: protectedYearReviewSharePath(fid, end) },

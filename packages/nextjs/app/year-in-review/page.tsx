@@ -12,22 +12,30 @@ const title = `${yearReviewYear} Year in Review — Faralytics`;
 
 export async function generateMetadata({ searchParams }: PageProps): Promise<Metadata> {
   const metadata = { title, robots: { index: false, follow: false } };
-  const { user, end, ts, share } = await searchParams;
-  if (typeof user !== "string" || !/^@?[a-z0-9][a-z0-9.-]{0,62}$/i.test(user)) return metadata;
+  const params = await searchParams;
+  const { end, ts, share } = params;
+  const user = params.user || params.fid || "";
+  if (typeof user !== "string" || (user && !/^@?[a-z0-9][a-z0-9.-]{0,62}$/i.test(user))) return metadata;
   try {
-    const timestamp = typeof ts === "string" && /^\d{13}$/.test(ts) ? ts : undefined;
+    const timestamp = user && typeof ts === "string" && /^\d{13}$/.test(ts) ? ts : undefined;
     const signedEnd = protectedYearReviewShareEnd(share, end);
-    const anchor = yearReviewEnd(
-      signedEnd ?? (timestamp ? yearReviewEnd(undefined, new Date(Number(timestamp))) : undefined),
-    );
-    const shared = isProtectedYearReviewShare(user, anchor, ts, share);
+    const shared = !!signedEnd && isProtectedYearReviewShare(user, signedEnd, ts, share);
     if (!yearReviewIsPublic() && !shared) return metadata;
     const origin = process.env.NEXT_PUBLIC_URL || "http://localhost:3100";
-    const shareToken = shared && typeof share === "string" ? `${anchor}.${share.slice(-64)}` : undefined;
+    const shareToken = shared && typeof share === "string" ? `${signedEnd}.${share.slice(-64)}` : undefined;
     const url = new URL(yearReviewPath(user, timestamp, shareToken), origin);
     const imageParams = new URLSearchParams(url.search);
-    imageParams.set("end", anchor);
-    const image = new URL(`/api/og/year-in-review/farcaster.png?${imageParams}`, origin).toString();
+    if (user) {
+      const now = timestamp ? new Date(Math.min(Number(timestamp), Date.now())) : new Date();
+      const anchor = shared ? yearReviewEnd(signedEnd) : yearReviewEnd(undefined, now);
+      imageParams.set("end", anchor);
+    }
+    const imageUrl = (format: "farcaster" | "x") => {
+      const image = new URL(`/api/og/year-in-review/${format}.png`, origin);
+      image.search = imageParams.toString();
+      return image.href;
+    };
+    const image = imageUrl("farcaster");
     const launchUrl = new URL(yearReviewPath(user, timestamp), origin).toString();
     const description = `Your ${yearReviewYear} Farcaster stats, top post, most-used words and Magnificent Seven.`;
     const button = {
@@ -42,7 +50,7 @@ export async function generateMetadata({ searchParams }: PageProps): Promise<Met
         card: "summary_large_image",
         title,
         description,
-        images: [new URL(`/api/og/year-in-review/x.png?${imageParams}`, origin).toString()],
+        images: [imageUrl("x")],
       },
       other: {
         "fc:miniapp": JSON.stringify({ version: "1", imageUrl: image, button }),
@@ -61,7 +69,8 @@ export async function generateMetadata({ searchParams }: PageProps): Promise<Met
 export default async function YearReviewPage({ searchParams }: PageProps) {
   const access = await yearReviewAccess();
   if (access === "hidden") notFound();
-  const { user, error } = await searchParams;
+  const { user: account, fid, error } = await searchParams;
+  const user = account || fid;
   const initialUser = typeof user === "string" ? user.slice(0, 64) : "";
   if (access === "locked") {
     return (

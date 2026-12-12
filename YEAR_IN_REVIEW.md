@@ -6,10 +6,10 @@ See the [visual plan and research](YEAR_IN_REVIEW_VISUAL_PLAN.md) for the design
 
 ## Availability and scope
 
-- Route: `/year-in-review`, intentionally absent from the app menu and tabs. The intended public launch is the last week of December; do not add navigation or unlock it automatically.
+- Route: `/year-in-review`, intentionally absent from the app menu and tabs. Public by direct link from December 12, 2026. Keep navigation hidden until separately requested.
 - This is the **2026 edition**, not a generic year selector. `yearReviewYear` and `yearReviewStart` live in [year-review.ts](packages/nextjs/lib/year-review.ts); the database migration also contains fixed 2026 boundaries.
 - Supports username/FID lookup, the existing search dropdown/PFP behavior, and the current Farcaster user's own account through the shared search control. No default personal profile.
-- A resolved public URL is `/year-in-review?user=<fid>`. Legacy page/API `end` parameters are ignored; the page always loads the current 2026 review. FIDs remain positive UInt64 strings. Sharing adds `ts` and, during protected preview, a signed `share` parameter.
+- A resolved public URL is `/year-in-review?user=<fid>`. The page, review API and image routes also accept `?fid=<fid>`. A nonempty `user` takes precedence. Legacy page/API `end` parameters are ignored; the page always loads the current 2026 review. FIDs remain positive UInt64 strings. Sharing adds `ts` and, during protected preview, a signed `share` parameter.
 - The default cutoff is **yesterday UTC**, capped at December 31, 2026. Explicit cutoffs must be valid completed UTC days in 2026. Future and incomplete days are rejected.
 - The cutoff remains in data, image URLs and NFT metadata. It is omitted from public page links. The visible “Through … UTC” subtitle was deliberately removed from the page and NFT/share artwork.
 - All statistics describe **captured history**. Pruned or deleted history may be missing; preserve the web/source coverage disclosure. At the user's December 12 request, artwork footers show a rendering timestamp instead of this disclosure.
@@ -94,25 +94,27 @@ An insert-triggered sum over a replacing source does not automatically undo earl
 
 Historical implementation measurements from November 9 (not a fresh benchmark): daily ranking refresh about 2.7s, score refresh 47.3s and histogram 0.1s for roughly 1.83 million active accounts; initial mention-total refresh about 13.4s. Re-measure against current data before changing cadence or resource limits.
 
-## Preview access and crawler-safe sharing
+## Public access and crawler-safe sharing
 
 All settings below are **environment variable names only**. Never record actual passwords, signing secrets or credentials in this file, Git, logs or AgentMemory.
 
 | Setting | Behavior |
 | --- | --- |
-| `YEAR_REVIEW_PASSWORD` | Requires unlocking even if the public flag is set. Stored server-side only. |
-| `YEAR_REVIEW_ENABLED=1` | Public only when no preview password is configured. |
+| `YEAR_REVIEW_PASSWORD` | Optional preview lock when the public flag is off. Stored server-side only. |
+| `YEAR_REVIEW_ENABLED=1` | Production release setting. Bypasses the preview password and cookies on the page, data, artwork and mint routes. New links need no signature. |
 | `YEAR_REVIEW_PREVIEW=1` | Allows a Vercel preview environment without a password. Local development is also allowed without these flags. |
 | `YEAR_REVIEW_SHARE_SECRET` | Signs protected share links so crawlers can render metadata/artwork without an interactive password session. |
 | `NEXT_PUBLIC_URL` | Public origin used to build metadata and image URLs. |
 
-Other production configurations return a hidden route. Keep the page `noindex`/`nofollow` as currently implemented. Minting is enabled for a public release or configured password preview; an unconfigured local preview is artwork-only.
+Production without a password or a release flag returns a hidden route. Keep the page `noindex`/`nofollow` as currently implemented. Minting is enabled for a public release or configured password preview; an unconfigured local preview is artwork-only.
 
-`POST /api/year-in-review` handles the password form, bounds input size, uses timing-safe comparison, sets HttpOnly unlock cookies and redirects with 303 while retaining the selected user. Ordinary browsing uses `faralytics-year-review` with SameSite Lax. HTTPS additionally sets `__Host-faralytics-year-review-embedded`, Secure, SameSite None and partitioned, so unlocking works in Farcaster's cross-site iframe. Do not remove that embedded cookie or introduce framing-blocking headers.
+`POST /api/year-in-review` handles the optional preview password form, bounds input size, uses timing-safe comparison, sets HttpOnly unlock cookies and redirects with 303 while retaining the selected user. Ordinary browsing uses `faralytics-year-review` with SameSite Lax. HTTPS additionally sets `__Host-faralytics-year-review-embedded`, Secure, SameSite None and partitioned, so unlocking works in Farcaster's cross-site iframe. Do not remove that embedded cookie or introduce framing-blocking headers.
 
 `GET /api/year-in-review` requires interactive access, resolves the account and returns recap, optional ratings and `sharePath`. `401` means locked, `404` hidden. It retains `withErrorReporting`/`reportServerError`.
 
-During password preview, the server signs the FID, cutoff and millisecond timestamp with HMAC. New `share` tokens contain the cutoff and signature (`YYYY-MM-DD.<signature>`), keeping the separate `end` parameter out of public links. Legacy signatures plus an explicit image/share cutoff remain supported. Signed URLs expose only the selected recap metadata/image to recipients and crawlers, **not** an interactive unlock. Their miniapp launch URL omits the signature and cutoff and still requires the preview password. The landing page loads current 2026 data while signed artwork retains its cutoff. Tokens currently have no expiry check; rotating the signing secret invalidates old signatures. If the signing secret is missing, the UI reports unavailable sharing instead of producing a broken preview.
+During password preview, the server signs the FID, cutoff and millisecond timestamp with HMAC. New `share` tokens contain the cutoff and signature (`YYYY-MM-DD.<signature>`), keeping the separate `end` parameter out of public links. Legacy signatures plus an explicit image/share cutoff remain supported. Signed URLs expose only the selected recap metadata/image to recipients and crawlers, **not** an interactive unlock. Their miniapp launch URL omits the signature and cutoff and requires the preview password only in locked environments. The landing page loads current 2026 data while signed artwork retains its cutoff. Tokens currently have no expiry check; rotating the signing secret invalidates old signatures. If the signing secret is missing, the UI reports unavailable sharing instead of producing a broken preview.
+
+The domain manifest at `/.well-known/farcaster.json` remains shared with the rest of Faralytics. On the public page, a bare `/year-in-review` launches the empty search page and uses `GenericYearReviewOg` in both formats without querying a profile. With an account, the launch URL preserves the account and both images use its generated recap.
 
 The HTML page emits Open Graph, `twitter:card`, `fc:miniapp` and legacy `fc:frame` tags. Image routes accept `farcaster.png` (1200×800) and `x.png` (1200×600). Preserve user, cutoff, timestamp and signature in image URLs. Signed/public images cache for 300 seconds; cookie-only previews are private/no-store.
 
@@ -212,4 +214,4 @@ yarn vercel:build
 yarn vercel:deploy
 ```
 
-Run from this repo root; project root is `packages/nextjs`, production is `https://faralytics.vercel.app`. Do not deploy source with `vercel --prod`. Keep `packages/nextjs/.env.local` untouched; Vercel settings and ignored `.vercel/` hold production configuration. Check protected access, signed OG metadata/image, and a representative recap after release. A public December launch additionally needs an explicit environment/configuration change; deploying code alone does not make the draft public.
+Run from this repo root; project root is `packages/nextjs`, production is `https://faralytics.vercel.app`. Do not deploy source with `vercel --prod`. Keep `packages/nextjs/.env.local` untouched; Vercel settings and ignored `.vercel/` hold production configuration. Verify the domain manifest, cookie-free page and API access, generic and personalized embed launch URLs, both PNG sizes and legacy signed artwork dates after release.

@@ -55,6 +55,7 @@ export function yearReviewEnd(input: unknown, now = new Date()) {
 }
 
 export function yearReviewPath(user: string, ts?: string, share?: string) {
+  if (!user) return "/year-in-review";
   return `/year-in-review?${new URLSearchParams({ user, ...(ts ? { ts } : {}), ...(share ? { share } : {}) })}`;
 }
 
