@@ -14,6 +14,7 @@ import deployedContracts from "~~/contracts/deployedContracts";
 import externalContracts, { TREASURY } from "~~/contracts/externalContracts";
 import type { Activity } from "~~/lib/activity";
 import type { WordCloudSelection } from "~~/lib/word-cloud";
+import type { PeakSelection } from "~~/lib/peak-hours";
 import type { CasterSelection } from "~~/lib/top-casters";
 import type { InteractionMetric, InteractionPeriod } from "~~/lib/interaction-ranking";
 import type { PreparedNFT } from "~~/lib/ipfs";
@@ -47,6 +48,7 @@ function coffeeReceived(receipt: {
 const queryClient = new QueryClient({ defaultOptions: { queries: { retry: 1, refetchOnWindowFocus: false } } });
 type PendingNFT = { package: PreparedNFT; transactionHash: `0x${string}`; tokenId?: string };
 type SnapshotMint =
+  | ({ kind: "peak-hours" } & PeakSelection)
   | { kind: "friendship"; first: string; second: string; ts?: string }
   | { kind: "followers"; fids: string; end: string }
   | { kind: "follow-timeline"; actor?: string; target?: string }
@@ -61,6 +63,7 @@ type ActionsProps = ({ activity: Activity; snapshot?: never } | { snapshot: Snap
   prepareReview?: () => Promise<PreparedNFT>;
 };
 const mintLabels = {
+  "peak-hours": "Mint Peak Hours NFT",
   friendship: "Mint Friendship NFT",
   interactions: "Mint Top Interactions NFT",
   "word-cloud": "Mint Word Cloud NFT",

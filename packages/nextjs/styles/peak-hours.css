@@ -1,0 +1,321 @@
+.peak-filters {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(184px, 1fr) minmax(146px, 0.8fr);
+  gap: 16px;
+  align-items: end;
+  margin-bottom: 22px;
+}
+.peak-filters .search-form {
+  margin: 0;
+  max-width: none;
+  min-width: 0;
+}
+.peak-label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 8px;
+  font-weight: 600;
+  font-size: 12px;
+  color: #b9aacb;
+}
+.peak-label button,
+.peak-state button {
+  border: none;
+  background: none;
+  padding: 0;
+  color: #b596f2;
+}
+.peak-filters .search-field {
+  height: 60px;
+}
+.peak-filters .interaction-filter select {
+  min-height: 60px;
+  border-radius: 11px;
+  background-color: #18131f;
+  border-color: #3d2f4f;
+}
+.peak-state {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  text-align: center;
+  min-height: 240px;
+  color: #c4b4d6;
+  font-size: 14px;
+}
+.peak-panel {
+  --inset: clamp(16px, 2.2vw, 28px);
+  border: 1px solid var(--border);
+  border-radius: 18px;
+  overflow: hidden;
+  background: linear-gradient(135deg, #1b1424, #120f17 65%);
+}
+.peak-heading,
+.peak-below {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: var(--inset);
+}
+.peak-heading h2 {
+  font-size: 20px;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.peak-heading p,
+.peak-total,
+.peak-readout span,
+.peak-stats dt,
+.peak-stats .peak-detail,
+.peak-note {
+  margin: 6px 0 0;
+  color: #b4a7c5;
+  font-size: 12px;
+  line-height: 1.5;
+}
+.peak-total {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  margin: 0;
+  text-align: right;
+}
+.peak-total strong,
+.peak-readout strong,
+.peak-stats dd:not(.peak-detail) {
+  font-family: FaralyticsNumbers, Arial, sans-serif;
+  font-weight: 900;
+  color: var(--text);
+}
+.peak-total strong {
+  font-size: 24px;
+}
+.peak-grid {
+  --space: clamp(3px, 0.45vw, 6px);
+  display: grid;
+  grid-template-columns: calc(50% + 20px) 1fr;
+  gap: var(--space);
+  padding: 0 var(--inset);
+}
+.peak-half {
+  display: grid;
+  gap: var(--space);
+  min-width: 0;
+}
+.peak-row {
+  display: grid;
+  grid-template-columns: 40px repeat(12, minmax(0, 1fr));
+  align-items: center;
+  gap: var(--space);
+}
+.peak-half + .peak-half .peak-row {
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+}
+.peak-half + .peak-half .peak-row > span:first-child {
+  display: none;
+}
+.peak-row span {
+  font-size: 12px;
+  color: #b4a7c5;
+}
+.peak-row span.is-active {
+  color: var(--accent);
+}
+.peak-axis span:not(:first-child) {
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+.peak-axis {
+  margin-bottom: 4px;
+}
+.peak-row button {
+  border: 0;
+  padding: 0;
+  min-width: 0;
+  width: 100%;
+  height: clamp(23px, 2.6vw, 32px);
+  border-radius: 5px;
+  touch-action: manipulation;
+}
+.peak-row button[data-active="true"],
+.peak-row button:focus-visible {
+  outline: 2px solid white;
+  outline-offset: 1px;
+  z-index: 1;
+}
+.peak-readout {
+  display: flex;
+  flex-direction: column;
+  font-size: 15px;
+}
+.peak-readout span {
+  margin-top: 3px;
+}
+.peak-legend {
+  display: flex;
+  gap: 4px;
+  align-items: center;
+  color: #b4a7c5;
+  font-size: 12px;
+}
+.peak-legend i {
+  width: 13px;
+  height: 13px;
+  border-radius: 3px;
+}
+.peak-legend i:first-child {
+  margin-left: 4px;
+}
+.peak-legend i:last-child {
+  margin-right: 4px;
+}
+.peak-stats {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  margin: 0;
+  text-align: center;
+  border-top: 1px solid var(--border);
+  padding: 20px 0;
+  background: #130f19;
+}
+.peak-stats div + div {
+  border-left: 1px solid var(--border);
+}
+.peak-stats dt {
+  margin: 0;
+}
+.peak-stats dd:not(.peak-detail) {
+  margin: 6px 0;
+  font-size: clamp(17px, 2vw, 23px);
+  letter-spacing: -0.4px;
+}
+.peak-stats div:first-child dd:not(.peak-detail) {
+  color: var(--accent);
+}
+.peak-note {
+  margin: 14px 0;
+  color: var(--muted);
+}
+@media (max-width: 760px) {
+  .peak-page .timeline-intro {
+    margin: 18px 0;
+  }
+  .peak-page .timeline-intro h1 {
+    margin: 0 0 6px;
+  }
+  .peak-page .timeline-intro p {
+    line-height: 1.4;
+  }
+  .peak-page {
+    padding-inline: max(14px, var(--safe-area-inset-left)) max(14px, var(--safe-area-inset-right));
+  }
+  .peak-filters {
+    grid-template-columns: 1.25fr 1fr;
+    gap: 12px;
+    margin-bottom: 16px;
+  }
+  .peak-filters .search-form {
+    grid-column: 1/-1;
+  }
+  .peak-filters .interaction-filter select {
+    min-height: 46px;
+    padding-left: 9px;
+    padding-right: 27px;
+    background-position: right 7px center;
+  }
+  .peak-panel {
+    --inset: 14px;
+  }
+  .peak-grid {
+    grid-template-columns: 1fr;
+    gap: 16px;
+  }
+  .peak-row,
+  .peak-half + .peak-half .peak-row {
+    grid-template-columns: 29px repeat(12, minmax(0, 1fr));
+  }
+  .peak-half + .peak-half .peak-row > span:first-child {
+    display: block;
+  }
+  .peak-row span {
+    font-size: 10px;
+  }
+  .peak-row button {
+    height: clamp(18px, 5.5vw, 29px);
+    border-radius: 4px;
+  }
+  .peak-heading h2 {
+    font-size: 16px;
+  }
+  .peak-heading p,
+  .peak-total,
+  .peak-readout span,
+  .peak-stats dt,
+  .peak-stats .peak-detail,
+  .peak-note {
+    font-size: 11px;
+  }
+  .peak-total {
+    flex-direction: column;
+    align-items: end;
+    gap: 0;
+  }
+  .peak-total strong {
+    font-size: 18px;
+  }
+  .peak-readout {
+    font-size: 13px;
+  }
+  .peak-legend {
+    font-size: 10px;
+    gap: 2px;
+  }
+  .peak-legend i {
+    width: 9px;
+    height: 9px;
+    border-radius: 2px;
+  }
+  .peak-stats {
+    padding: 14px 0;
+  }
+  .peak-stats dd:not(.peak-detail) {
+    font-size: clamp(13px, 3.6vw, 17px);
+  }
+}
+@media (max-width: 480px) {
+  .peak-below {
+    flex-direction: column;
+    align-items: start;
+  }
+  .peak-readout {
+    gap: 3px;
+    align-items: center;
+    width: 100%;
+  }
+  .peak-readout span {
+    text-align: right;
+    margin: 0;
+  }
+  .peak-legend {
+    align-self: center;
+  }
+  .peak-heading p {
+    font-size: 10px;
+  }
+}
+@media (max-width: 370px) {
+  .peak-panel {
+    --inset: 10px;
+  }
+  .peak-readout {
+    font-size: 12px;
+  }
+  .peak-filters .interaction-filter select {
+    padding-left: 6px;
+    padding-right: 21px;
+    background-position: right 4px center;
+  }
+}

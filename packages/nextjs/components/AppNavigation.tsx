@@ -4,7 +4,15 @@ export function AppNavigation({
   fids = [],
   end,
 }: {
-  active: "activity" | "followers" | "follow-timeline" | "friendship" | "word-cloud" | "top-casters" | "live-view";
+  active:
+    | "activity"
+    | "followers"
+    | "follow-timeline"
+    | "friendship"
+    | "word-cloud"
+    | "top-casters"
+    | "live-view"
+    | "peak-hours";
   fids?: string[];
   end?: string;
 }) {
@@ -64,7 +72,8 @@ export function AppNavigation({
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
           <path d="M12 20S3 14.5 3 8.8A4.4 4.4 0 0 1 12 7a4.4 4.4 0 0 1 9 1.8C21 14.5 12 20 12 20Z" />
         </svg>
-        Friendship
+        <span className="navigation-wide-label">Friendship</span>
+        <span className="navigation-short-label">Friends</span>
       </Link>
       <Link
         href={fids[0] ? `/word-cloud?user=${fids[0]}` : "/word-cloud"}
@@ -74,7 +83,8 @@ export function AppNavigation({
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
           <path d="M7 17h10a4 4 0 0 0 .5-8 5.5 5.5 0 0 0-10.4 1A3.5 3.5 0 0 0 7 17Z" />
         </svg>
-        Word Cloud
+        <span className="navigation-wide-label">Word Cloud</span>
+        <span className="navigation-short-label">Words</span>
       </Link>
       <Link
         href="/top-casters"
@@ -84,13 +94,27 @@ export function AppNavigation({
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
           <path d="M8 3h8v5a4 4 0 0 1-8 0V3ZM8 5H4v2a4 4 0 0 0 5 4m7-6h4v2a4 4 0 0 1-5 4M12 12v6m-5 3v-3h10v3" />
         </svg>
-        Top casters
+        <span className="navigation-wide-label">Top casters</span>
+        <span className="navigation-short-label">Top</span>
       </Link>
       <Link href="/live-view" aria-current={active === "live-view" ? "page" : undefined} data-testid="tab-live-view">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
           <path d="M3 12h4l3-8 4 16 3-8h4" />
         </svg>
-        Live View
+        <span className="navigation-wide-label">Live View</span>
+        <span className="navigation-short-label">Live</span>
+      </Link>
+      <Link
+        href={fids[0] ? `/peak-hours?user=${fids[0]}` : "/peak-hours"}
+        aria-current={active === "peak-hours" ? "page" : undefined}
+        data-testid="tab-peak-hours"
+      >
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
+          <circle cx="12" cy="12" r="9" />
+          <path d="M12 6v6l4 2" strokeLinecap="round" strokeLinejoin="round" />
+        </svg>
+        <span className="navigation-wide-label">Peak Hours</span>
+        <span className="navigation-short-label">Hours</span>
       </Link>
     </nav>
   );

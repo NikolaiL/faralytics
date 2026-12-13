@@ -1,3 +1,4 @@
+import { isPeakPeriod } from "./peak-hours.ts";
 import { validFid } from "./activity.ts";
 
 export const LOOKUP_TOOLS = {
@@ -7,6 +8,7 @@ export const LOOKUP_TOOLS = {
   friendship: 2,
   interactions: 1,
   "word-cloud": 1,
+  "peak-hours": 1,
 } as const;
 export type LookupTool = keyof typeof LOOKUP_TOOLS;
 export const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -31,7 +33,9 @@ export function parseLookup(value: unknown) {
       ? !/^(365|20\d{2})$/.test(body.period)
       : tool === "word-cloud"
         ? !/^(7|30|365|all)$/.test(body.period)
-        : body.period !== "all")
+        : tool === "peak-hours"
+          ? typeof body.end !== "string" || !isPeakPeriod(body.period, body.end)
+          : body.period !== "all")
   )
     throw new Error("Invalid period.");
   if (

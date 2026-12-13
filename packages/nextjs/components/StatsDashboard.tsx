@@ -22,7 +22,9 @@ const toolName = (tool: string) =>
     ? "Follow Timeline"
     : tool === "word-cloud"
       ? "Word Cloud"
-      : tool.replace(/[-_]/g, " ").replace(/^./, (character) => character.toUpperCase());
+      : tool === "peak-hours"
+        ? "Peak Hours"
+        : tool.replace(/[-_]/g, " ").replace(/^./, (character) => character.toUpperCase());
 export function StatsDashboard() {
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
@@ -84,8 +86,8 @@ export function StatsDashboard() {
                 ? `/friendship?first=${pair[0]}&second=${pair[1]}`
                 : tool === "interactions"
                   ? `/interactions?user=${fid}`
-                  : tool === "word-cloud"
-                    ? `/word-cloud?user=${fid}`
+                  : tool === "word-cloud" || tool === "peak-hours"
+                    ? `/${tool}?user=${fid}`
                     : `/?user=${fid}`
         }
       >

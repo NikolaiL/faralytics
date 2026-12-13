@@ -1,3 +1,15 @@
+import { preparePeakOg } from "~~/components/PeakHoursOg";
+import {
+  peakSelection,
+  peakTypes,
+  peakSummary,
+  peakActor,
+  peakParams,
+  peakPeriodLabel,
+  weekdays,
+  interval,
+} from "~~/lib/peak-hours";
+import { loadPeakHours } from "~~/lib/peak-hours-data";
 import { prepareYearReviewSquare } from "~~/components/YearReviewSquare";
 import { prepareTopCastersOg } from "~~/components/TopCastersOg";
 import { casterMetrics, casterPath, casterPeriods, casterSelection, casterTitle } from "~~/lib/top-casters";
@@ -82,6 +94,8 @@ export const POST = withErrorReporting("/api/nft/prepare", async (request) => {
 
 function prepareSnapshot(input: Record<string, unknown> | null) {
   switch (input?.kind) {
+    case "peak-hours":
+      return preparePeakHours(input);
     case "top-casters":
       return prepareTopCasters(input);
     case "year-review":
@@ -372,6 +386,48 @@ async function prepareYearReview(input: { user?: unknown; end?: unknown }) {
           .flatMap((section) => section.stats.map(([trait_type, value]) => ({ trait_type, value }))),
       ],
       properties: { yearReview: data },
+    },
+  };
+}
+
+async function preparePeakHours(input: Record<string, unknown>) {
+  if (
+    typeof input.type !== "string" ||
+    typeof input.end !== "string" ||
+    typeof input.period !== "string" ||
+    (input.user !== undefined && (typeof input.user !== "string" || !input.user.trim()))
+  )
+    throw new InputError("Choose valid Peak Hours filters.");
+  const params = new URLSearchParams({ type: input.type, end: input.end, period: input.period });
+  if (typeof input.user === "string") params.set("user", input.user);
+  const selection = peakSelection(params);
+  const data = await loadPeakHours(selection);
+  if (data.profile) selection.user = data.profile.fid;
+  const { best, slots, total } = peakSummary(data.counts, selection.type);
+  if (best === null) throw new InputError("Choose a period with activity.");
+  const actor = peakActor(data.profile);
+  const period = peakPeriodLabel(selection.period);
+  return {
+    artwork: await preparePeakOg(data, selection, 800),
+    metadata: {
+      name: `Faralytics · Peak Hours · ${actor} · ${period}`,
+      description:
+        "Captured Farcaster activity by weekday and hour in UTC. History may be incomplete. This snapshot does not verify account ownership.",
+      external_url: "https://faralytics.vercel.app/peak-hours?" + peakParams(selection),
+      attributes: [
+        { trait_type: "Type", value: "Peak Hours" },
+        { trait_type: "Actor", value: actor },
+        ...(selection.user ? [{ trait_type: "FID", value: selection.user }] : []),
+        { trait_type: "Period", value: period },
+        { trait_type: "From", value: data.start },
+        { trait_type: "Through", value: data.end },
+        { trait_type: "Action", value: peakTypes[selection.type] },
+        { trait_type: "Total", value: total },
+        { trait_type: "Peak slot", value: weekdays[Math.floor(best / 24)] + " " + interval(best % 24) + " UTC" },
+        { trait_type: "Peak count", value: slots[best] },
+        { trait_type: "Captured at", value: new Date().toISOString() },
+      ],
+      properties: { peakHours: { selection, start: data.start, timezone: "UTC", weekdays, slots } },
     },
   };
 }

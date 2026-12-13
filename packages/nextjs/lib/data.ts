@@ -13,7 +13,7 @@ import type { Activity, Profile, SearchProfile } from "./activity";
 import { query } from "./clickhouse";
 import { loadProfiles } from "./profile-data";
 
-const profileByFid = unstable_cache(
+export const profileByFid = unstable_cache(
   async (fid: string): Promise<Profile> => {
     return (await loadProfiles([fid]))[0];
   },
@@ -51,7 +51,7 @@ GROUP BY day ORDER BY day`,
   ["daily-v1"],
   { revalidate: 300 },
 );
-const datasetStatus = unstable_cache(
+export const datasetStatus = unstable_cache(
   async () => {
     const rows = await query<{ current_state_is_ready: number | null; coverage: string }>(
       "SELECT current_state_is_ready, coverage FROM farcaster.dataset_status LIMIT 1",
