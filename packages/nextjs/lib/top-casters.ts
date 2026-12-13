@@ -21,7 +21,16 @@ export const casterMetrics = {
   likes_received: "Most Liked Casters",
   mentions_received: "Most Mentioned Casters",
 } as const;
-export type CasterPeriod = keyof typeof casterPeriods;
+export type CasterPeriod = keyof typeof casterPeriods | `${number}`;
+
+export function casterYears(end: string) {
+  const last = Number(end.slice(0, 4));
+  return Array.from({ length: last - 2021 + 1 }, (_, i) => String(last - i));
+}
+
+export function casterPeriodLabel(period: CasterPeriod) {
+  return period in casterPeriods ? casterPeriods[period as keyof typeof casterPeriods] : period;
+}
 export type CasterMetric = keyof typeof casterMetrics;
 export const casterMetricOrder = [
   "likes_received",
@@ -58,9 +67,10 @@ export function casterSelection(params: URLSearchParams): CasterSelection {
   for (const key of ["period", "end", "user", "metric", "ts", "share"])
     if (params.getAll(key).length > 1) throw new InputError("Choose one value for each ranking filter.");
   const period = params.get("period") || "days7";
-  if (!Object.hasOwn(casterPeriods, period)) throw new InputError("Choose a valid ranking timeframe.");
   const end = params.get("end") ?? dateKey(new Date());
   getRange("365", end);
+  if (!Object.hasOwn(casterPeriods, period) && !casterYears(end).includes(period))
+    throw new InputError("Choose a valid ranking timeframe.");
   const user = params.get("user") || undefined;
   if (user && !validFid(user)) throw new InputError("Choose a valid positive FID.");
   const metric = params.get("metric") || undefined;
@@ -73,6 +83,10 @@ export function casterSelection(params: URLSearchParams): CasterSelection {
 }
 
 export function casterRange({ period, end }: CasterSelection) {
+  if (/^\d{4}$/.test(period)) {
+    const december = period + "-12-31";
+    return { start: period + "-01-01", through: end < december ? end : december };
+  }
   const shift = (days: number) => dateKey(new Date(utcDate(end).getTime() - days * 86400000));
   const through = period === "yesterday" ? shift(1) : end;
   const start =
@@ -98,7 +112,7 @@ export function casterPath(selection: CasterSelection, ts?: string, share?: stri
 }
 
 export function casterTitle(metric: CasterMetric, period: CasterPeriod) {
-  return `${casterMetrics[metric]} · ${casterPeriods[period]}`;
+  return `${casterMetrics[metric]} · ${casterPeriodLabel(period)}`;
 }
 
 export function casterShareText(

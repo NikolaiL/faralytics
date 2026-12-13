@@ -218,7 +218,7 @@ Own-target Farcaster thank-you copy tags only available usernames among the five
 
 ## Top Casters
 
-`/top-casters` is a public navigation tab with nine lists: original casts, replies/recasts/likes/mentions given, and replies/recasts/likes/mentions received. Choose Today, Yesterday, 7 days (default), 30 days, 365 days or All time. Windows use inclusive UTC days through the current UTC date; Yesterday is the preceding UTC day. Public page/share URLs omit `end`, and legacy `end` parameters are ignored. Timeframe changes, UTC midnight and resuming an old tab refresh the live window. All time means all captured history since the Farcaster epoch, not a complete archive.
+`/top-casters` is a public navigation tab with nine lists: original casts, replies/recasts/likes/mentions given, and replies/recasts/likes/mentions received. Choose Today, Yesterday, 7 days (default), 30 days, 365 days, All time or any calendar year from 2021 through the current UTC year. A year such as `?period=2026` runs from January 1 through December 31 or the snapshot day, whichever comes first. Windows use inclusive UTC days. Yesterday is the preceding UTC day. Public page/share URLs omit `end`, and legacy `end` parameters are ignored. Timeframe changes, UTC midnight and resuming an old tab refresh the live window. All time means all captured history since the Farcaster epoch, not a complete archive.
 
 Display labels use the following metric keys in this order, preserving existing ranking/share URLs and SQL score indices. Default metadata/artwork uses the first category, Most Liked Casters:
 

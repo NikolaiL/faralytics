@@ -15,6 +15,7 @@ import {
   casterMetrics,
   casterPath,
   casterPeriods,
+  casterYears,
   casterShareText,
   type CasterMetric,
   type CasterPeriod,
@@ -311,6 +312,13 @@ export function TopCastersExplorer({
                 {label}
               </option>
             ))}
+            <optgroup label="Calendar years">
+              {casterYears(current.end).map((year) => (
+                <option key={year} value={year}>
+                  {year}
+                </option>
+              ))}
+            </optgroup>
           </select>
         </label>
       </div>

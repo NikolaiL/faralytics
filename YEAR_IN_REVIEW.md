@@ -2,11 +2,11 @@
 
 Implementation reference, updated December 13, 2026. This documents the Year in Review feature and the shared work it depends on. Code remains the authority when changing behavior.
 
-See the [visual plan and research](YEAR_IN_REVIEW_VISUAL_PLAN.md) for the design decisions behind the seven chapters and three artwork formats.
+See the [visual plan and research](YEAR_IN_REVIEW_VISUAL_PLAN.md) for the design decisions behind the eight chapters and three artwork formats.
 
 ## Availability and scope
 
-- Route: `/year-in-review`, intentionally absent from the app menu and tabs. Public by direct link from December 12, 2026. Keep navigation hidden until separately requested.
+- Route: `/year-in-review`, intentionally absent from the app menu and tabs. Public by direct link from December 12, 2026. Keep the review itself unlisted until separately requested. The review includes the shared Faralytics navigation with the reviewed FID, using desktop tabs and the mobile bottom menu.
 - This is the **2026 edition**, not a generic year selector. `yearReviewYear` and `yearReviewStart` live in [year-review.ts](packages/nextjs/lib/year-review.ts); the database migration also contains fixed 2026 boundaries.
 - Supports username/FID lookup, the existing search dropdown/PFP behavior, and the current Farcaster user's own account through the shared search control. No default personal profile.
 - A resolved public URL is `/year-in-review?user=<fid>`. The page, review API and image routes also accept `?fid=<fid>`. A nonempty `user` takes precedence. Legacy page/API `end` parameters are ignored; the page always loads the current 2026 review. FIDs remain positive UInt64 strings. Sharing adds `ts` and, during protected preview, a signed `share` parameter.
@@ -16,34 +16,61 @@ See the [visual plan and research](YEAR_IN_REVIEW_VISUAL_PLAN.md) for the design
 
 ## Chapters and interaction
 
-The review has six content chapters and a finale.
+The review has seven content chapters and a finale.
 
 | Chapter | Contents |
 | --- | --- |
-| What you did | Original casts lead, supported by replies, recasts and likes sent. The daily Activity heatmap sits here. Its caption shows the share of completed UTC days with activity and the longest streak. |
-| How people responded | Replies, recasts and likes received, plus distinct responders. A full-width Most engaged post shows text, UTC posting time, interaction count and a cast link. |
-| How you’ve connected | Separate groups for people the account followed or unfollowed and people who followed or unfollowed it. |
+| What you did | Choose original casts, replies, recasts or likes sent. Group by Month, Hour or Weekday. Tap any spoke to inspect its count. |
+| Your activity | Filter by action type, then choose a month to see active days and the busiest date. The header shows the annual active-day percentage and longest streak for that filter. The active-day rank applies only to All actions. |
+| How people responded | The response clock shows likes, replies, recasts and distinct people by Month, Hour or Weekday. Mix shows the ring and response shares. A full-width Most engaged post shows text, UTC posting time, interaction count and a cast link. On mobile the link uses a single external-link icon with a 44px tap target and an accessible label. Desktop retains the visible label. |
+| How you’ve connected | Compare follow and unfollow counts in both directions on a shared scale. Hatching marks unfollows. |
 | Your channels | Show only posts in recognized channels, with the total, channel count, five most used channels and posts in other channels. Keep main-feed and unmatched counts internal. |
 | Your words | Word cloud with up to 40 words. |
-| The Magnificent Seven | Up to seven peers ranked by `min(sent, received)`. Shows portraits, usernames, both directions and the mutual score. |
+| The Magnificent Seven | Up to seven peers ranked by `min(sent, received)`. Each portrait is paired with sent and received counts, two small bars and the mutual score. |
 | Your 2026, captured. | Farcaster, X and NFT previews, sharing and, when enabled, mint and coffee controls. “Here’s to 2027!” closes the recap. |
 
-Previous and Next stay above the content. A progress strip and a page counter or numbered buttons track position. Keyboard arrows navigate outside editable controls. Changes focus the new heading. Changing accounts resets the chapter and cancels obsolete requests. Content chapters offer quick sharing and a View recap shortcut.
+The loaded review fills the dynamic viewport. Previous and Next stay below the chapter and above the mobile app menu. A progress strip and a page counter or numbered buttons track position. Keyboard arrows outside editable controls and horizontal swipes navigate between chapters. Changes focus the new heading. Changing accounts resets the chapter and cancels obsolete requests. Only the finale offers sharing, minting and coffee. The info button beside the year opens the data coverage disclosure.
 
-The calendar uses `data.days` from the outgoing query. Its two half-year grids share a single color scale. Mask days beyond the cutoff. Divide active days by the inclusive day count from January 1 to the cutoff and round to at most one decimal place. Drop “so far” at December 31. When there is no activity, show an empty state.
+The chapter uses container queries to adapt to the available space after safe areas, the header, shared navigation and pager. Long posts and oversized content can scroll inside the chapter without moving the controls.
+
+The calendar uses `data.days` from the outgoing query. The twelve Sunday-first calendars use the same logarithmic color scale based on the busiest day in the year. Default to all outgoing actions. Offer recorded types only. Posts are original casts, and follows count actions here. The connection chapter counts distinct people. Outline dates beyond the cutoff and disable future months. Start on the month with the most actions, taking the earlier month for ties. Tapping or focusing a month updates its active days, elapsed days and peak date. Swiping over a calendar still navigates between chapters. Divide active days by the inclusive day count from January 1 to the cutoff and round to at most one decimal place. Drop “so far” at December 31. When there is no activity, show an empty state.
 
 ## Design and motion
 
-Keep the Faralytics near-black `#0d0b12`, purple `#855dcd`, lavender and citron `#d6ff3f` palette, with a festive New Year treatment rather than a separate brand. Preserve the 5×5 arrow logo.
+The eight interactive chapters alternate dark and light palettes. The shared navigation, arrow logo and static exports retain Faralytics branding. Chapter art follows the data, with a seeded sky for the account and a fixed visual theme per chapter so backtracking stays predictable.
 
-Web metric cards put the title at the top and the number horizontally centered. Cards with rankings use their full bottom edge for the progress bar, with rank on the left and **Top X%** on the right. The first two chapters have one lead card and three supporting figures. Narrow layouts move the lead above the supporting row. Keep inputs at least 16px to avoid iOS zoom.
+| Chapter | Palette and motion |
+| --- | --- |
+| What you did | Violet and citron. Spokes made of heatmap cells grow clockwise. The selected period and its exact count appear in the center. |
+| Your activity | Mint and lavender. A check mark draws onto a calendar as the months appear in order. |
+| How people responded | Coral and plum. A heart lifts from an envelope, the clock fills with square cells, and the featured post settles into place. |
+| How you’ve connected | Midnight, teal and mint. The two directions enter from opposite sides and glasses clink. |
+| Your channels | Tangerine and gold. Ornaments swing and ranked bars grow in sequence. |
+| Your words | Plum with multicolor lettering. The canvas reveals the most frequent words first over 1.15 seconds. |
+| The Magnificent Seven | Periwinkle and sky blue. Seven stars connect as the portraits appear. |
+| Finale | Violet with citron lettering, rotating rays and fireworks. |
 
-`@number-flow/react` animates counts from zero when cards enter the viewport. The Top percentage starts at 100% and decreases to the result; the bar fills from zero to the percentile. Display one significant digit, e.g. **Top 0.01%**, rather than a long “99.99%” percentile. The meter also exposes accessible rank/percentage text.
+The chapter entry direction follows Previous and Next. All decorative animation respects reduced motion. The optional `recap` flag on `WordCloudCanvas` controls only the review's reveal and palette. The standalone Time Machine keeps its own behavior.
 
-Each card has a different deterministic firework scene/position. The final web animation is **a burst outward in all directions, followed by a slow fade**. It should feel like quiet background celebration, not zooming or continuous busy confetti:
+### Interactive charts
+
+[ReviewCharts.tsx](packages/nextjs/components/ReviewCharts.tsx) displays streamed data using native buttons, CSS and SVG. [review-charts.ts](packages/nextjs/lib/review-charts.ts) groups the existing outgoing daily rows into up to twelve monthly records in the first stream chunk. This adds no database queries. The core cache key is `year-review-core-v7`. Earlier payloads without monthly data still show totals and the calendar.
+
+- Start with original casts by month. January is at one o’clock and December at twelve. Hour uses 24 UTC hours starting at midnight. Weekday starts on Monday. Each spoke grows linearly from zero at the inner edge to the largest value in the selected series. Partial cells preserve fractional lengths. Mark incomplete months in the caption and disable future slots.
+- The first maximum is selected by default. The peak caption lists both names for a two-way tie and shows a count of additional peaks for larger ties. Keyboard focus and taps update the center independently of the peak caption. On narrow SVG sectors, use the exact touch coordinates to avoid adjacent-target snapping. Preserve swipes between chapters.
+- The core query uses ClickHouse `GROUPING SETS` to get calendar days and hours in one scan. Partition on `grouping(day)` before computing any totals. Use the daily rows for weekdays, months, calendar data and annual totals. The overview stream carries zero-filled `hours` and `weekdays` alongside `months`. Keep hours and weekdays out of NFT metadata and the static exports.
+- The overview stream includes `dailyByType` arrays aligned with the sparse rows in `days`. The existing outgoing query counts each type by UTC day. Other actions account for remaining rows. Switching filters recalculates all calendar stats locally, including streaks crossing month boundaries. Keep a manually chosen month, otherwise follow the busiest month of the selected type. Static exports and NFT metadata omit these arrays.
+- The response clock shares the outgoing clock component. It starts with Likes by Month. The incoming query uses UTC response timestamps and four grouping sets for the year, month, hour and weekday. Classify rows with `grouping(month_num, utc_hour, weekday_num)` so midnight stays distinct from annual totals. Compute `uniqExact(fid)` separately in every group. One person can appear in multiple slots. Never sum unique people to infer the yearly figure.
+- The counts cache key is `year-review-counts-v2`. The counts stream includes `responseClock` for instant view changes. Static artwork and NFT metadata retain the yearly figures alone. Older payloads without the clock still display Mix.
+- Only likes, replies and recasts contribute to the response total. The legend shows exact counts, shares and ranks. When all three are zero, leave the ring empty and show dashes for shares.
+- The four connection bars use a single maximum. Each count deduplicates accounts independently. People can appear in both categories, so subtracting these bars would give an unreliable net change.
+- All seven pairs of sent and received bars use the same maximum across both directions. Keep their exact text counts on short displays where the bars are hidden.
+- `@number-flow/react` animates counts on entry. Keep ranks static and use percentages only for labeled proportions. Support keyboard focus, reduced motion and minimum 16px text inputs.
+
+Firework particles burst outward in all directions and fade slowly.
 
 - `YearReviewFireworks` uses SVG scenes and optional particle groups, with purple/lavender/citron pieces.
-- Web cards request 8 pieces; hero, password screen and finale request 16.
+- Use quiet particle motion behind the hero and finale.
 - CSS uses a 13-second staggered cycle, peak opacity at 12%, faded out by 60%, then an idle interval.
 - Pieces translate/rotate from a shared burst origin. Placement is deterministic, so server/client markup agrees.
 - `prefers-reduced-motion` disables animation and leaves a static decoration.
@@ -54,14 +81,14 @@ The rejected zoom-in/zoom-out treatment is not the intended effect.
 
 ## Metric definitions and query sources
 
-[year-review-data.ts](packages/nextjs/lib/year-review-data.ts) assembles the review using parameterized SQL from [year-review-queries.ts](packages/nextjs/lib/year-review-queries.ts). Independent reads run concurrently. All renderers use `readYearReview`, which combines totals cached for **900 seconds** (`year-review-2026-v8`) with ratings cached separately for **300 seconds** (`year-review-top-casters-v1` and `year-review-follow-ranks-v1`). The HTTP data response is private/no-store despite these server-side caches.
+[year-review-data.ts](packages/nextjs/lib/year-review-data.ts) assembles the review using parameterized SQL from [year-review-queries.ts](packages/nextjs/lib/year-review-queries.ts). Independent reads run concurrently. All renderers use `readYearReview`, which combines totals cached for **900 seconds** in separate groups with ratings cached separately for **300 seconds** (`year-review-top-casters-v1` and `year-review-follow-ranks-v1`). The HTTP data response is private/no-store despite these server-side caches.
 
 | Data | Source and meaning |
 | --- | --- |
 | Outgoing activity | `snapchain.action_messages_by_fid FINAL`, grouped by UTC day. Count action types for casts/replies/recasts/likes. All captured action types contribute to active days and streaks; these are not cast-only streaks. Zero-fill the review period before summarizing. |
 | Responses | Count captured positive replies, recasts and likes received in the review period on all content, including replies and older posts. Use `snapchain.received_actions FINAL`, exclude self and zero FIDs, and count by response time. A later unlike does not subtract a captured like. |
 | Distinct people | Unique non-self accounts that sent one or more of those responses over the full period. |
-| Most engaged post | Separate original-post highlight. Match canonical replies and reactions to original posts made in the review year. Both timestamps must be in the review period. Show the highest-scoring post, UTC publication time and up to 512 characters. The cast opens via SDK `viewCast` or URL fallback. |
+| Most engaged post | Separate original-post highlight. Count surviving direct replies and the final like and recast state per actor and original. Exclude deleted replies, deleted originals, self-actions, unlikes and removed recasts. Both timestamps must be in the review period. Show the highest-scoring post, UTC publication time and up to 512 characters. The cast opens via SDK `viewCast` or URL fallback. |
 | Follow figures | Read the four unique counterpart counts from `farcaster.unique_follow_counts_yearly` at the matching cutoff. Otherwise use `uniqExactIf` on the actor and recipient indexes. An account can appear in both follow and unfollow counts. |
 | Channels | Group original casts from `snapchain.action_messages_by_fid FINAL` by `parent_url` for the same FID and UTC window. Resolve exact URL matches through the [Farcaster directory](https://api.farcaster.xyz/v2/all-channels), merge aliases by channel ID and rank before taking five. Count empty and unmatched parents separately. No reply ancestry inference. |
 | Words | Shared `readWordCounts` query over captured text, using Farcaster epoch seconds and the review cutoff. Shared stopword/token rules, plural normalization and short-word filtering apply; exact GM/GN are explicitly retained and displayed uppercase. |
@@ -70,16 +97,22 @@ The rejected zoom-in/zoom-out treatment is not the intended effect.
 
 The channel directory has a one-day in-memory cache per warm server instance, a shared in-flight fetch, a six-second timeout and a 16 MB response limit. An optional channel failure leaves the rest of the review usable. Avatar thumbnails are cached separately for 900 seconds.
 
+### Progressive loading
+
+The interactive client requests `/api/year-in-review?user=<fid>&stream=1`. Each newline-delimited JSON record supplies one part of the same recap. Display the profile, activity and calendar first. Counts, words/peers, channels, positions, distinct-responder rank and the featured post can arrive independently. Reserve rank strips during loading and keep unfinished sections in a loading state. The share copy needs counts and peers. Wait for completion before enabling the artwork and mint flow. A new lookup cancels and isolates the previous stream. A late error retains loaded sections and offers Retry. Ordinary JSON clients and artwork still await the assembled result.
+
+The profile/activity/coverage, received/follow counts, word/peer and channel groups each cache for 15 minutes. The featured post caches separately for an hour by FID and cutoff. With `CAST_ENGAGEMENT_DAILY=1`, use [migration 009](db/clickhouse/009_cast_engagement_daily.sql) for an exact cutoff and show the ten most engaged original posts below the empty search form via `?global=1`. There is no global raw fallback. The [writer rollout checklist](db/clickhouse/README.md#daily-cast-engagement-and-global-top-posts-009) covers verification, enablement and rollback. Production enabled the switch on December 12, 2026 after verifying the backfill and all ten global leaders. Refresh runs at 00:03 UTC.
+
 ## Rankings and ClickHouse snapshots
 
-All seven chapters and all three artwork formats use the same server-side review data. Web cards show rank, Top percentage and a progress bar. The two social formats show three positions. The square NFT shows activity, responses, follows and the leading channel's posting rank when available. Zero scores and mismatched or missing ranking results omit the label.
+All eight chapters and all three artwork formats use the same server-side review data. Only the numeric rank is displayed. The two social formats show three positions. The square NFT shows activity, responses, follows and the leading channel's posting rank when available. Zero scores and mismatched or missing ranking results omit the label.
 
 - [005_top_casters.sql](db/clickhouse/005_top_casters.sql) supplies hourly `farcaster.top_casters_daily` rows. Sum by FID from January 1 through the last complete UTC day. For positive scores, order by descending score then ascending numeric FID, matching Top Casters. SQL slots 1–7 are original casts, replies sent, recasts sent, likes sent, replies received, recasts received and likes received. Slot 8 combines original casts and replies for Your words. Slot 9 shows mentions received on The Magnificent Seven, independently of the peer list and its mutual scores.
 - [008_unique_follow_counts.sql](db/clickhouse/008_unique_follow_counts.sql) supplies slots 10–13 for distinct people followed, unfollowed, following the subject and unfollowing the subject. Refresh runs daily at 00:01 UTC. Use the exact year and cutoff. Older cutoffs and the window before refresh can still show figures without their ranks.
-- For a position `r`, display `100 × r / N` as Top percentage, and fill the bar by `100 × (N − r) / max(N − 1, 1)`. The denominator `N` is the number of distinct accounts with any outgoing activity during the review period. Read the daily table in [004_year_review_ratings.sql](db/clickhouse/004_year_review_ratings.sql), supplemented by days beyond its last snapshot from `snapchain.action_messages FINAL`. This covers the daily 02:00 UTC refresh gap. The old eight-score and histogram snapshots have different response definitions and are no longer used by the recap.
+- Existing API responses retain the computed percentile fields for compatibility. The denominator `N` is the number of distinct accounts with any outgoing activity during the review period. Read the daily table in [004_year_review_ratings.sql](db/clickhouse/004_year_review_ratings.sql), supplemented by days beyond its last snapshot from `snapchain.action_messages FINAL`. This covers the daily 02:00 UTC refresh gap. The old eight-score and histogram snapshots have different response definitions and are no longer used by the recap.
 - Active days and distinct responders use frequency tables cached per cutoff for one hour. Equal scores share the first position and the Top percentage includes all ties. Count unique responding FIDs over the full period. Summing daily distinct counts would double-count people.
 - Each top channel shows the subject’s position among authors posting original casts in that channel. The query matches directory URLs by SHA-256 digest and checks the channel score before showing the position. No network-wide percentile is attached to channel ranks.
-- The best rank from the first two chapters provides context when a later content chapter lacks its own eligible score. The finale omits this line.
+- The best rank from What you did and How people responded provides context when a later content chapter lacks its own eligible score. The finale omits this line.
 
 ## Mention pipeline and materialized-view decisions
 
@@ -129,11 +162,13 @@ The Farcaster desktop composer decodes the text parameter a second time. In `yea
 
 The finale offers three labeled previews. The two social images come from `prepareYearReviewOg`. The NFT artwork comes from `prepareYearReviewSquare`. All use the same profile, daily cutoff, matched ratings and visual seed.
 
+Tapping a loaded preview opens a modal gallery at that format, sized to the available viewport with the full image visible. Swipe horizontally, use Previous and Next, or press the arrow keys to cycle through eligible formats. Tap the artwork to toggle the controls. Close or Escape returns focus to the finale with the last viewed format selected. Keep gallery gestures isolated from chapter navigation. Use the same preparation promise for the NFT preview, gallery and mint flow.
+
 All three previews show a centered spinner above “Generating recap image…” until the image loads or a retry prompt appears. The spinner stays still when reduced motion is enabled.
 
-- Farcaster (1200×800) and X (1200×600) highlight original casts, replies sent and likes received. Each matching snapshot adds a rank and Top percentage below the figure. Both include the word cloud and peer portraits where available. Farcaster also shows the most engaged post and its UTC publication time.
-- The square NFT (1200×1200) includes the Activity heatmap with future dates masked, the active-day percentage and rank, eight ranked metrics, four ranked follow figures, channel highlights, words, top post and peer portraits when available. Other tools retain their existing formats.
-- The two social images omit active days. The square NFT, share text and first chapter show the percentage of completed days. The NFT metadata retains the raw count.
+- Farcaster (1200×800) and X (1200×600) highlight original casts, replies sent and likes received. Each matching snapshot adds a rank below the figure. Both include the word cloud and peer portraits where available. Farcaster also shows the most engaged post and its UTC publication time.
+- The square NFT (1200×1200) has a 116px header and matching 88px portraits for the account and Magnificent Seven. It includes the Activity heatmap with future dates masked, the active-day percentage and rank, eight ranked metrics, four ranked follow figures, channel highlights, words, top post and peer portraits when available. Other tools retain their existing formats.
+- The two social images omit active days. The square NFT, share text and second chapter show the percentage of completed days. The NFT metadata retains the raw count.
 - The canvas and artwork select the same first 40 words via `cloudCanvasWordLimit`. Positions can differ with browser and server font measurements.
 - The footer timestamp is the UTC render time. The data cutoff is carried in the request and metadata.
 
@@ -151,10 +186,12 @@ Run `node scripts/preview-year-review-square.cjs 366713 37` against a local artw
 | --- | --- |
 | `packages/nextjs/app/year-in-review/page.tsx` | Access screen, hidden/public page and crawler metadata. |
 | `packages/nextjs/components/YearReviewExplorer.tsx` | Lookup, navigation, NumberFlow/rank cards, post and controls. |
-| `packages/nextjs/components/YearReviewChapters.tsx` | Daily chart, channels and people. |
+| `packages/nextjs/components/ReviewMotif.tsx` | Animated inline New Year illustrations for the seven data chapters. |
+| `packages/nextjs/components/ReviewSky.tsx` | Decorative SVG scenes and deterministic particles for the intro and eight chapters. |
+| `packages/nextjs/components/YearReviewChapters.tsx` | Monthly activity calendars, channels and people. |
 | `packages/nextjs/components/YearReviewFinale.tsx` | Three previews and shared NFT preparation. |
 | `packages/nextjs/components/YearReviewFireworks.tsx` | Deterministic scenes and optional burst particles. |
-| `packages/nextjs/styles/year-review.css` | Responsive cards, pager, percentage meter, fireworks animation and reduced-motion rules. |
+| `packages/nextjs/styles/year-review.css` | Responsive cards, pager, rank strip, fireworks animation and reduced-motion rules. |
 | `packages/nextjs/lib/year-review.ts` | Edition, UTC cutoff validation, data types, section labels, share copy and paths. |
 | `packages/nextjs/lib/year-review-data.ts` | Cached data assembly, profiles/avatars and rating reads. |
 | `packages/nextjs/lib/year-review-queries.ts` | Outgoing, received, follows, top post, channel, mutual and rank SQL. |
@@ -176,7 +213,7 @@ Run `node scripts/preview-year-review-square.cjs 366713 37` against a local artw
 
 Use the existing **writer/administrator** maintenance connection for schema work; the app's verified-HTTPS ClickHouse reader stays SELECT-only. Never broaden reader credentials or put them in client code. Preserve source ingestion and its cursors/journal. Install mention capture before backfilling; run partitions sequentially with the migration's resource bounds.
 
-Install migrations 004, 005 and 008 on the writer. See [database operations](db/clickhouse/README.md) for the Top Casters and unique follow refreshes. The original 004 chain refreshes in dependency order.
+Install migrations 004, 005, 008 and 009 on the writer. See [database operations](db/clickhouse/README.md) for the Top Casters and unique follow refreshes. The original 004 chain refreshes in dependency order.
 
 ```sql
 SYSTEM REFRESH VIEW snapchain.year_review_activity_daily_refresh;

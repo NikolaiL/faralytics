@@ -118,3 +118,48 @@ FROM farcaster.unique_follow_counts_yearly GROUP BY year, through;
 ```
 
 Installed December 12, 2026. First refresh covered December 11 and wrote 786,457 rows. Both balance checks passed.
+
+## Daily cast engagement and global top posts (009)
+
+[009_cast_engagement_daily.sql](009_cast_engagement_daily.sql) was installed on December 12, 2026. Production uses `CAST_ENGAGEMENT_DAILY=1`. Without the flag, the personal recap uses its canonical query. The global list only reads the daily view, so an empty lookup never launches a global scan of messages.
+
+### What the rows mean
+
+The 2026 edition covers original posts and engagement from January 1 through the last completed UTC day, capped on December 31. A row is keyed by author, original cast hash and action day. `post_day` is the publication date. `through` identifies the snapshot cutoff. No rows are needed for days with no events.
+
+- Count each surviving direct reply once by its own hash. Two replies from one person count twice. Join a cast removal by the reply author's FID and the removed reply hash. Exclude deleted originals, self-actions and nested replies.
+- For each actor, original and reaction kind, the latest event wins. Removal wins a same-second tie. A re-like counts once on its new date. Likes and recasts are independent. Pruned records remain eligible. The current canonical record may already be marked deleted, and unavailable history cannot be reconstructed.
+- `interactions` sums surviving likes, replies and recasts. `unlikes`, `unrecasts` and `deleted_replies` count captured removal events by their own day. Subtracting these again would undercount. A missing removal message can leave the deletion date unknown.
+- A daily replacement at 00:03 UTC repairs earlier days when later removals or out-of-order data arrive. This is a snapshot of what survives at the cutoff. Filtering rows to a prior month gives that month's still-surviving actions, not a historical snapshot as of that month. Older signed cutoffs use the canonical reader. The historical activity and Top Casters counters continue to count actions taken.
+
+### Verified December 12, 2026
+
+The first successful refresh on ClickHouse 25.8.33.6 took 80 seconds, peaked at 3.04 GiB and produced 4,717,810 rows (200 MiB) through December 11 UTC. There were 29,201,217 surviving interactions. The initial attempt hit the 6 GiB limit during aggregation. Keep the tuned 2.75 GiB spill threshold, single merge thread, smaller blocks and 16 initial join buckets in 009. Lower spill thresholds can produce many tiny runs and expensive merges. For an existing view, update the query using `ALTER TABLE ... MODIFY QUERY` before refreshing. The scheduled refresh avoids the hourly Top Casters refresh at minute 20.
+
+The read-only app account cannot change query memory settings. Run the global query without inline settings. It took 2.97 seconds server-side and peaked at 540 MiB. All ten leading cast hashes and scores matched the canonical query by author. The personal winners and per-post score checksums matched for 366713, 5818, 37 and a no-activity control. Some captured timestamps predate their parent (40 daily rows in this snapshot). Keep the event date from the source and use the same UTC bounds as the canonical query.
+
+### Writer rollout checklist
+
+1. Use the existing Forge writer workflow above. Confirm grants and database/table definitions for `snapchain.messages`, `snapchain.cast_removals` and `snapchain.received_actions`. Verify disk headroom for the table, replacement and up to 20 GiB of spill. Check refresh schedules and ingestion lag. Run the isolated fixture on the writer's ClickHouse version.
+
+   ```sh
+   CLICKHOUSE_BIN=/path/to/clickhouse bash db/clickhouse/test-cast-engagement.sh
+   ```
+
+2. Apply migration 009 with writer credentials. The target starts empty. Use a single manual refresh for the first backfill. No dual inserts, source mutations, cursor changes or service restarts are needed. The query caps memory at 6 GiB and concurrency at three threads. Monitor ingestion and use `SYSTEM CANCEL VIEW snapchain.cast_engagement_daily_refresh` if needed.
+
+   ```sql
+   SYSTEM REFRESH VIEW snapchain.cast_engagement_daily_refresh;
+   SYSTEM WAIT VIEW snapchain.cast_engagement_daily_refresh;
+   SELECT status, last_success_time, read_rows, written_rows, exception
+   FROM system.view_refreshes
+   WHERE database='snapchain' AND view='cast_engagement_daily_refresh';
+   SELECT min(through), max(through), min(day), max(day), count(), sum(interactions),
+          sum(unlikes), sum(unrecasts), sum(deleted_replies)
+   FROM farcaster.cast_engagement_daily;
+   ```
+
+3. Verify the app's existing reader can SELECT the public view. Compare personal leaders and totals against the canonical fallback for 5818, 366713, 37 and accounts with known undo events. Check year boundaries, ties, zero-result accounts, all ten global winners and query memory. Check table size and refresh duration before enabling. If global aggregation is too expensive, materialize the ten winners after the daily refresh. Measure before adding another index.
+4. Set `CAST_ENGAGEMENT_DAILY=1` in the app's server environment only after a successful backfill. Run the local prebuilt deployment workflow in the repository instructions. Verify the public bare page and personalized HTML, streamed responses, both social image sizes and NFT preparation. Recheck the first scheduled refresh. To roll back, unset the flag and redeploy. The app can keep using its canonical per-user fallback. Stop the refresh with `SYSTEM STOP VIEW snapchain.cast_engagement_daily_refresh` if necessary.
+
+The global query in `packages/nextjs/lib/year-review-queries.ts` groups by numeric author FID and cast hash across the selected UTC days, orders by surviving interactions, and resolves only the winning posts. The personal query uses the author-first sorting key. The fixture executes both application queries and the canonical fallback against the same data.

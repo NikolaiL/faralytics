@@ -1,3 +1,4 @@
+import type { ClockTotals, dailySeries, splitResponseRows } from "./review-charts.ts";
 import { dateKey, InputError, utcDate, type Profile } from "./activity.ts";
 import type { summarizeChannels } from "./year-review-channels.ts";
 import { formatShareText, shareCredit, type ShareTarget } from "./share-credit.ts";
@@ -13,6 +14,7 @@ export type YearReview = {
   mentionsReceived?: number;
   channelRanks?: Record<string, number>;
   days: { day: string; actions: number }[];
+  months?: ClockTotals[];
   channels: ReturnType<typeof summarizeChannels> | null;
   activity: {
     casts: number;
@@ -29,6 +31,28 @@ export type YearReview = {
   words: [string, number][];
   coverage: string;
 };
+
+export type GlobalReviewPost = NonNullable<YearReview["topPost"]> & {
+  profile: Profile;
+  likes: number;
+  replies: number;
+  recasts: number;
+};
+
+export type ReviewResult = YearReview & {
+  sharePath?: string | null;
+  dailyByType?: ReturnType<typeof dailySeries>;
+  hours?: ClockTotals[];
+  weekdays?: ClockTotals[];
+  responseClock?: ReturnType<typeof splitResponseRows>["responseClock"];
+};
+export type ReviewUpdate =
+  | { part: "overview"; data: ReviewResult }
+  | { part: "counts"; data: Pick<ReviewResult, "received" | "follows" | "responseClock"> }
+  | { part: "ratings" | "responders"; data: Pick<YearReview, "ratings" | "mentionsReceived"> }
+  | { part: "extras"; data: Pick<YearReview, "mutual" | "words"> }
+  | { part: "channels"; data: Pick<YearReview, "channels" | "channelRanks"> }
+  | { part: "post"; data: Pick<YearReview, "topPost"> };
 
 export function yearReviewVisualSeed(data: Pick<YearReview, "profile" | "activity" | "words">) {
   const fingerprint = JSON.stringify([data.profile.fid, data.activity, data.words]);
@@ -72,11 +96,8 @@ export function formatYearReviewPostTime(postedAt: string) {
   return `${postTime.format(new Date(postedAt))} UTC`;
 }
 
-export const topPercentFormat = { style: "percent", maximumSignificantDigits: 1 } as const;
-const topPercent = new Intl.NumberFormat("en-US", topPercentFormat);
-
 export function reviewRankLabel(rating: YearReviewRating) {
-  return `#${rating.rank.toLocaleString("en-US")} · Top ${topPercent.format(rating.topPercent / 100)}`;
+  return `#${rating.rank.toLocaleString("en-US")}`;
 }
 
 export function activeDayPercent(data: Pick<YearReview, "activity" | "end">) {
@@ -134,6 +155,11 @@ export function yearReviewSections(data: YearReview) {
       ] as [string, number][],
     },
     {
+      title: "Your activity",
+      kind: "activity" as const,
+      stats: [["Active days", data.activity.activeDays]] as [string, number][],
+    },
+    {
       title: "How people responded",
       kind: "responses" as const,
       post: data.topPost,
@@ -184,9 +210,9 @@ export function ratedReviewStats(data: YearReview) {
 
 export function bestReviewRating(data: YearReview, ratings: Record<string, YearReviewRating> = {}) {
   return ratedReviewStats(data)
-    .filter(([label, score]) => score > 0 && ratings[label]?.topPercent > 0)
+    .filter(([label, score]) => score > 0 && ratings[label]?.rank > 0)
     .map(([label]) => ({ label, ...ratings[label] }))
-    .sort((a, b) => a.topPercent - b.topPercent)[0];
+    .sort((a, b) => a.rank - b.rank)[0];
 }
 
 export type ReviewRankRow = { metric: number; score: number; rank: number };

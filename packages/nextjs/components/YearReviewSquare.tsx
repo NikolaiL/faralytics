@@ -15,6 +15,7 @@ import {
 } from "~~/lib/year-review";
 
 const colors = { accent: "#d6ff3f", purple: "#b596f2", text: "#f4effa", muted: "#b6a7c7" };
+const portraitSize = 88;
 const number = (value: number) => value.toLocaleString("en-US");
 
 export function Portrait({ image, size, name }: { image?: string | null; size: number; name: string }) {
@@ -101,20 +102,8 @@ function Metrics({ entries, ratings }: { entries: [string, number][]; ratings?: 
               {number(value)}
             </span>
             {ratings?.[label] && (
-              <span
-                style={{
-                  display: "flex",
-                  flexDirection: "column",
-                  fontWeight: 700,
-                  fontSize: 13,
-                  color: colors.accent,
-                }}
-              >
-                {reviewRankLabel(ratings[label])
-                  .split(" · ")
-                  .map((part) => (
-                    <span key={part}>{part}</span>
-                  ))}
+              <span style={{ fontWeight: 700, fontSize: 16, color: colors.accent }}>
+                {reviewRankLabel(ratings[label])}
               </span>
             )}
           </div>
@@ -150,37 +139,39 @@ export async function prepareYearReviewSquare(data: YearReview) {
         backgroundImage: `radial-gradient(ellipse at ${28 + (seed % 45)}% 4%,#3b2356,transparent 55%),linear-gradient(145deg,#171020,#0d0b12 70%)`,
       }}
     >
-      <div style={{ display: "flex", position: "absolute", top: 42, right: 140, opacity: 0.3 }}>
-        <YearReviewFireworks seed={seed} width={500} height={324} />
+      <div style={{ display: "flex", position: "absolute", top: 6, right: 180, opacity: 0.27 }}>
+        <YearReviewFireworks seed={seed} width={392} height={254} />
       </div>
-      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", height: 64 }}>
-        <OgLogo />
-        <div style={{ display: "flex", alignItems: "center", gap: 14 }}>
-          <span
-            style={{ fontSize: Math.min(33, Math.floor(640 / label.length)), fontWeight: 700, color: colors.purple }}
-          >
-            {label}
-          </span>
-          <Portrait image={avatars[0]} size={60} name={label.replace("@", "")} />
-        </div>
-      </div>
-      <div
-        style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginTop: 12, height: 90 }}
-      >
-        <div style={{ display: "flex", alignItems: "baseline", gap: 20 }}>
-          <span style={{ color: colors.accent, fontSize: 88, fontWeight: 900, letterSpacing: -5, lineHeight: 1 }}>
-            2026
-          </span>
-          <span style={{ fontSize: 48, fontWeight: 700, letterSpacing: -2 }}>in review</span>
-        </div>
-        <div style={{ display: "flex", flexDirection: "column", alignItems: "flex-end", gap: 5 }}>
-          <span style={{ color: colors.purple, fontSize: 13, letterSpacing: 2 }}>THE NEW YEAR EDITION</span>
-          <span style={{ fontSize: 22, fontWeight: 700 }}>Active days · {activeDayPercent(data)}</span>
-          {data.ratings?.["Active days"] && (
-            <span style={{ fontWeight: 700, fontSize: 15, color: colors.accent }}>
-              {reviewRankLabel(data.ratings["Active days"])}
+      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", height: 116 }}>
+        <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+          <div style={{ display: "flex", alignItems: "center", gap: 18 }}>
+            <OgLogo />
+            <span style={{ color: colors.purple, fontSize: 11, letterSpacing: 2 }}>THE NEW YEAR EDITION</span>
+          </div>
+          <div style={{ display: "flex", alignItems: "center", gap: 14 }}>
+            <span style={{ color: colors.accent, fontSize: 60, fontWeight: 900, letterSpacing: -3, lineHeight: 1 }}>
+              2026
             </span>
-          )}
+            <span style={{ fontSize: 36, fontWeight: 700, letterSpacing: -1 }}>in review</span>
+          </div>
+        </div>
+        <div style={{ display: "flex", alignItems: "center", gap: 18 }}>
+          <div style={{ display: "flex", flexDirection: "column", alignItems: "flex-end", gap: 7 }}>
+            <span
+              style={{ fontSize: Math.min(32, Math.floor(610 / label.length)), fontWeight: 700, color: colors.purple }}
+            >
+              {label}
+            </span>
+            <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+              <span style={{ fontSize: 20, fontWeight: 700 }}>Active days · {activeDayPercent(data)}</span>
+              {data.ratings?.["Active days"] && (
+                <span style={{ fontWeight: 700, fontSize: 16, color: colors.accent }}>
+                  {reviewRankLabel(data.ratings["Active days"])}
+                </span>
+              )}
+            </div>
+          </div>
+          <Portrait image={avatars[0]} size={portraitSize} name={label.replace("@", "")} />
         </div>
       </div>
       <div
@@ -384,12 +375,12 @@ export async function prepareYearReviewSquare(data: YearReview) {
                   justifyContent: "center",
                   gap: 6,
                   width: 153,
-                  height: 104,
+                  height: 154,
                   borderRadius: 15,
                   background: index ? "#1b1424" : "#2b1c3e",
                 }}
               >
-                <Portrait image={avatars[index + 1]} size={44} name={name.replace("@", "")} />
+                <Portrait image={avatars[index + 1]} size={portraitSize} name={name.replace("@", "")} />
                 <span
                   style={{
                     fontSize: 14,

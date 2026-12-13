@@ -4,7 +4,7 @@ export function AppNavigation({
   fids = [],
   end,
 }: {
-  active:
+  active?:
     | "activity"
     | "followers"
     | "follow-timeline"

@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { TopCastersExplorer } from "~~/components/TopCastersExplorer";
-import { casterMetricOrder, casterPath, casterSelection, casterTitle } from "~~/lib/top-casters";
+import { casterMetricOrder, casterPath, casterRange, casterSelection, casterTitle } from "~~/lib/top-casters";
 import { loadTopCasters } from "~~/lib/top-casters-data";
 import { readCasterShare } from "~~/lib/top-caster-shares";
 import { InputError } from "~~/lib/activity";
@@ -35,7 +35,7 @@ export async function generateMetadata({ searchParams }: PageProps): Promise<Met
     : undefined;
   const imageSelection = snapshot?.selection ?? selection;
   const title = `${casterTitle(imageSelection.metric || casterMetricOrder[0], imageSelection.period)} — Faralytics`;
-  const description = `Captured Farcaster activity rankings through ${imageSelection.end} UTC${selection.user ? `, including FID ${selection.user}’s position` : ""}.`;
+  const description = `Captured Farcaster activity rankings through ${casterRange(imageSelection).through} UTC${selection.user ? `, including FID ${selection.user}’s position` : ""}.`;
   const origin = process.env.NEXT_PUBLIC_URL || "http://localhost:3100";
   const path = casterPath(selection, ts, share);
   const url = `${origin}${path}`;

@@ -1,90 +1,141 @@
+import { YearReviewFireworks } from "~~/components/YearReviewFireworks";
 import { AvatarImage } from "~~/components/AvatarImage";
 import { NumberText } from "~~/components/NumberText";
-import { colorLevel, fillDays, grid, PURPLES, utcDate } from "~~/lib/activity";
-import {
-  activeDayPercent,
-  reviewRankLabel,
-  yearReviewStart,
-  yearReviewYear,
-  type YearReview,
-} from "~~/lib/year-review";
+import { useState } from "react";
+import { colorLevel } from "~~/lib/activity";
+import { monthNames, reviewCalendar, calendarLabels, type CalendarFilter } from "~~/lib/review-charts";
+import { activeDayPercent, reviewRankLabel, type ReviewResult, type YearReview } from "~~/lib/year-review";
 
 const number = (n: number) => n.toLocaleString("en-US");
 
-export function ReviewCalendar({ data }: { data: YearReview }) {
+const calendarColors = ["#dfdef6", "#bfa9ff", "#9771ef", "#6b3ecb", "#35117e"];
+
+export function ReviewCalendar({ data }: { data: ReviewResult }) {
+  const [filter, setFilter] = useState<CalendarFilter>("all");
+  const [chosen, setChosen] = useState<number | null>(null);
   if (!data.activity.activeDays)
     return <p className="timeline-empty">No activity recorded for this account in 2026.</p>;
-  const { cells, columns } = grid(fillDays(data.days, yearReviewStart, yearReviewYear + "-12-31", data.end));
-  const split = cells.findIndex((day) => day.date.endsWith("-07-01"));
-  const peak = Math.max(...cells.map((day) => day.actions));
+  const { months, busiest, peak, activeDays, longestStreak, total: yearTotal } = reviewCalendar(data, filter);
+  const [label, singular, plural] = calendarLabels[filter];
+  const unit = (value: number) => (value === 1 ? singular : plural);
+  const filters = (Object.keys(calendarLabels) as CalendarFilter[]).filter(
+    (key) => key === "all" || data.dailyByType?.[key].some(Boolean),
+  );
+  const selected = chosen ?? busiest;
+  const current = months[selected];
+  const rating = filter === "all" ? data.ratings?.["Active days"] : undefined;
   return (
     <figure className="review-calendar">
       <figcaption>
-        <span className="review-calendar-stats">
-          <span>
-            Active on <NumberText>{activeDayPercent(data)}</NumberText> of{" "}
-            {data.end.endsWith("12-31") ? "days" : "days so far"}
-            {data.ratings?.["Active days"] && (
-              <strong className="review-inline-rank">{reviewRankLabel(data.ratings["Active days"])}</strong>
-            )}
-          </span>
-          <span>
-            Longest streak <NumberText>{number(data.activity.longestStreak)}</NumberText>{" "}
-            {data.activity.longestStreak === 1 ? "day" : "days"}
-          </span>
+        <span>
+          Active days{" "}
+          <NumberText>{activeDayPercent({ activity: { ...data.activity, activeDays }, end: data.end })}</NumberText>
+          {rating && (
+            <strong className="review-inline-rank" aria-label={`Active days rank ${number(rating.rank)}`}>
+              {reviewRankLabel(rating)}
+            </strong>
+          )}
         </span>
         <span>
+          Longest streak <NumberText>{number(longestStreak)}</NumberText> {longestStreak === 1 ? "day" : "days"}
+        </span>
+      </figcaption>
+      <div className="recap-key">
+        {data.dailyByType ? (
+          <select
+            aria-label="Calendar action type"
+            value={filter}
+            onChange={(event) => setFilter(event.target.value as CalendarFilter)}
+          >
+            {filters.map((key) => (
+              <option key={key} value={key}>
+                {calendarLabels[key][0]}
+              </option>
+            ))}
+          </select>
+        ) : (
+          <b>All actions</b>
+        )}
+        <span>
           Less{" "}
-          {PURPLES.map((color) => (
+          {calendarColors.map((color) => (
             <i key={color} style={{ background: color }} />
           ))}{" "}
           More
         </span>
-      </figcaption>
-      <div
-        className="review-grid"
-        role="img"
-        aria-label={`Daily activity in 2026, up to ${number(peak)} actions per day`}
-      >
-        {[cells.slice(0, split), cells.slice(split)].map((half) => {
-          const first = half[0].column;
-          const width = half.at(-1)!.column - first + 1;
-          return (
-            <div
-              key={half[0].date}
-              className="review-half"
-              style={{ "--weeks": width, "--offset": first, "--columns": columns } as React.CSSProperties}
-            >
-              <div className="review-months" aria-hidden="true">
-                {half
-                  .filter((day) => utcDate(day.date).getUTCDate() === 1)
-                  .map((day) => (
-                    <span key={day.date} style={{ left: ((day.column - first) / width) * 100 + "%" }}>
-                      {utcDate(day.date).toLocaleDateString("en", { month: "short", timeZone: "UTC" })}
-                    </span>
-                  ))}
-              </div>
-              <svg viewBox={`0 0 ${width * 16} 112`} aria-hidden="true">
-                {half.map((day) => (
-                  <rect
-                    key={day.date}
-                    x={(day.column - first) * 16}
-                    y={day.row * 16}
-                    width="14"
-                    height="14"
-                    rx="2.5"
-                    fill={day.future ? "#14111c" : PURPLES[colorLevel(day.actions, peak)]}
-                  >
-                    <title>
-                      {day.date} · {day.future ? "Outside review" : number(day.actions) + " actions"}
-                    </title>
-                  </rect>
-                ))}
-              </svg>
-            </div>
-          );
-        })}
       </div>
+      <div className="recap-year" role="group" aria-label={`${label} by month, weeks start on Sunday`}>
+        {months.map(({ days, offset, total, activeDays, elapsedDays }, index) => (
+          <button
+            type="button"
+            key={index}
+            aria-pressed={index === selected}
+            disabled={!elapsedDays}
+            aria-label={
+              monthNames[index] +
+              (elapsedDays
+                ? `, ${number(total)} ${unit(total)}, ${activeDays} of ${elapsedDays} days active`
+                : ", outside review")
+            }
+            onClick={() => setChosen(index)}
+            onFocus={() => setChosen(index)}
+            style={{ animationDelay: index * 55 + "ms" }}
+          >
+            <span>
+              {monthNames[index]}
+              <NumberText>{elapsedDays ? number(total) : "—"}</NumberText>
+            </span>
+            <svg viewBox="0 0 83 71" aria-hidden="true">
+              {days.map(({ date, actions, future }, i) => (
+                <rect
+                  key={date}
+                  x={((offset + i) % 7) * 12 + 0.5}
+                  y={Math.floor((offset + i) / 7) * 12 + 0.5}
+                  width="10"
+                  height="10"
+                  rx="2"
+                  fill={future ? "none" : calendarColors[colorLevel(actions, peak)]}
+                  stroke={future ? "#aba4d7" : "none"}
+                >
+                  <title>
+                    {date} · {future ? "Outside review" : number(actions) + " " + unit(actions)}
+                  </title>
+                </rect>
+              ))}
+            </svg>
+          </button>
+        ))}
+      </div>
+      <div className="recap-month-detail" aria-live="polite" aria-atomic="true">
+        <span>
+          <b>
+            {monthNames[selected]}
+            {current.elapsedDays < current.days.length &&
+              (current.elapsedDays === 1 ? " 1" : " 1–" + current.elapsedDays)}
+          </b>{" "}
+          · <NumberText>{number(current.activeDays)}</NumberText> of{" "}
+          <NumberText>{number(current.elapsedDays)}</NumberText> days active
+        </span>
+        <span>
+          {current.peakDate ? (
+            <>
+              Busiest day · {monthNames[selected]} <NumberText>{String(Number(current.peakDate.slice(8)))}</NumberText>{" "}
+              · <NumberText>{number(current.peak)}</NumberText> {unit(current.peak)}
+            </>
+          ) : (
+            `No ${plural} recorded`
+          )}
+        </span>
+      </div>
+      <p className="review-cohort">
+        {rating ? (
+          "Ranked among accounts active on Farcaster in 2026."
+        ) : (
+          <>
+            <NumberText>{number(yearTotal)}</NumberText> {yearTotal === 1 ? singular : label.toLowerCase()} in 2026
+          </>
+        )}
+      </p>
     </figure>
   );
 }
@@ -96,6 +147,7 @@ export function ReviewChannels({ channels, channelRanks }: Pick<YearReview, "cha
   return (
     <div className="review-channels">
       <div className="review-channel-total">
+        <YearReviewFireworks width={230} height={149} variant={2} />
         <strong className="numeric-value">{number(posts)}</strong>
         <span>
           {posts === 1 ? "original post" : "original posts"} in <NumberText>{number(count)}</NumberText>{" "}
@@ -144,6 +196,7 @@ export function ReviewChannels({ channels, channelRanks }: Pick<YearReview, "cha
 
 export function ReviewPeers({ mutual }: Pick<YearReview, "mutual">) {
   if (!mutual.length) return <p className="timeline-empty">No mutual interactions captured this year.</p>;
+  const max = Math.max(...mutual.map((person) => Math.max(person.sent, person.received)), 1);
   return (
     <ol className="year-review-people">
       {mutual.map(({ profile, sent, received, mutual }, index) => (
@@ -159,8 +212,18 @@ export function ReviewPeers({ mutual }: Pick<YearReview, "mutual">) {
             <span className="year-review-person-name">
               <strong>{profile.username ? `@${profile.username}` : `FID ${profile.fid}`}</strong>
               <small>
-                <NumberText>{number(sent)}</NumberText> sent · <NumberText>{number(received)}</NumberText> received
+                <span className="peer-sent">
+                  <NumberText>{number(sent)}</NumberText> sent
+                </span>{" "}
+                ·{" "}
+                <span className="peer-received">
+                  <NumberText>{number(received)}</NumberText> received
+                </span>
               </small>
+              <span className="peer-bars" aria-hidden="true">
+                <i className="peer-sent" style={{ width: (sent / max) * 100 + "%" }} />
+                <i className="peer-received" style={{ width: (received / max) * 100 + "%" }} />
+              </span>
             </span>
             <span className="year-review-person-score">
               <NumberText>{number(mutual)}</NumberText>

@@ -190,3 +190,12 @@ test("self-share positions avoid duplicates, preserve #11 beside #10, and handle
     ),
   );
 });
+
+test("calendar rankings stop at the earlier of the snapshot date and December 31 UTC", () => {
+  const selected = (period: string) => casterSelection(new URLSearchParams({period, end: "2026-12-11", metric: "likes_received"}));
+  assert.deepEqual(casterRange(selected("2026")), {start:"2026-01-01",through:"2026-12-11"});
+  assert.deepEqual(casterRange(selected("2024")), {start:"2024-01-01",through:"2024-12-31"});
+  assert.equal(casterPath(selected("2026")), "/top-casters?period=2026&metric=likes_received");
+  assert.equal(casterTitle("likes_received","2026"), "Most Liked Casters · 2026");
+  for (const period of ["2020", "2027", "02026", "2026.0"]) assert.throws(() => selected(period));
+});

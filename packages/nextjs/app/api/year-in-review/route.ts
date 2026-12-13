@@ -1,8 +1,8 @@
 import { InputError } from "~~/lib/activity";
 import { resolveAccount } from "~~/lib/data";
-import { yearReviewEnd, yearReviewPath } from "~~/lib/year-review";
+import { yearReviewEnd, yearReviewPath, type ReviewUpdate } from "~~/lib/year-review";
 import { unlockYearReview, yearReviewAccess } from "~~/lib/year-review-access";
-import { readYearReview } from "~~/lib/year-review-data";
+import { readGlobalReviewPosts, readYearReview } from "~~/lib/year-review-data";
 import { protectedYearReviewSharePath } from "~~/lib/year-review-share";
 import { reportServerError, withErrorReporting } from "~~/utils/reportServerError";
 
@@ -31,7 +31,48 @@ export const GET = withErrorReporting("/api/year-in-review", async (request) => 
   try {
     const params = request.nextUrl.searchParams;
     const end = yearReviewEnd(undefined);
+    if (params.get("global") === "1") {
+      if (process.env.CAST_ENGAGEMENT_DAILY !== "1") return new Response(null, { status: 404 });
+      return Response.json(
+        { end, posts: await readGlobalReviewPosts(end) },
+        { headers: { "Cache-Control": "private, no-store" } },
+      );
+    }
     const fid = await resolveAccount(params.get("user") || params.get("fid") || "");
+    if (params.get("stream") === "1") {
+      const encoder = new TextEncoder();
+      let cancelled = false;
+      const body = new ReadableStream({
+        async start(controller) {
+          function send(message: ReviewUpdate | { part: "done" | "error" }) {
+            if (!cancelled) controller.enqueue(encoder.encode(JSON.stringify(message) + "\n"));
+          }
+          try {
+            await readYearReview(fid, end, (update) => {
+              if (update.part === "overview") update.data.sharePath = protectedYearReviewSharePath(fid, end);
+              send(update);
+            });
+            send({ part: "done" });
+          } catch (error) {
+            reportServerError(error, "/api/year-in-review");
+            send({ part: "error" });
+          } finally {
+            if (!cancelled) controller.close();
+            cancelled = true;
+          }
+        },
+        cancel() {
+          cancelled = true;
+        },
+      });
+      return new Response(body, {
+        headers: {
+          "Content-Type": "application/x-ndjson; charset=utf-8",
+          "Cache-Control": "private, no-store, no-transform",
+          "X-Accel-Buffering": "no",
+        },
+      });
+    }
     const data = await readYearReview(fid, end);
     return Response.json(
       { ...data, sharePath: protectedYearReviewSharePath(fid, end) },

@@ -20,6 +20,12 @@ export function YearReviewFinale({
   hasActivity: boolean;
   children: ReactNode;
 }) {
+  const gallery = useRef<HTMLDialogElement>(null);
+  const opener = useRef<HTMLButtonElement>(null);
+  const swipe = useRef<{ x: number; y: number } | null>(null);
+  const [expanded, setExpanded] = useState(false);
+  const [showControls, setShowControls] = useState(true);
+  const available = (Object.keys(formats) as Format[]).filter((key) => key !== "square" || hasActivity);
   const [format, setFormat] = useState<Format>("farcaster");
   const [square, setSquare] = useState("");
   const [failure, setFailure] = useState<Format>();
@@ -59,55 +65,181 @@ export function YearReviewFinale({
     if (next === "square") void prepareReview().catch(() => setFailure("square"));
   }
   const src = format === "square" ? square : artwork.replace("farcaster.png", format + ".png");
+  const alt = `2026 in review · ${formats[format]}${format === "square" ? "" : " share image"}`;
+  const index = available.indexOf(format);
+  function move(direction: number) {
+    select(available[(index + direction + available.length) % available.length]);
+    setShowControls(true);
+  }
+  const status = failed ? (
+    <p role="alert">
+      Preview unavailable.{" "}
+      <button type="button" onClick={() => select(format)}>
+        Retry
+      </button>
+    </p>
+  ) : (
+    !loaded && (
+      <p role="status">
+        <span className="search-spinner" aria-hidden="true" />
+        <span>Generating recap image…</span>
+      </p>
+    )
+  );
   return (
     <div className="review-finish">
       <div>
         <div className="review-formats" role="group" aria-label="Artwork preview">
-          {(Object.keys(formats) as Format[]).map((key) =>
-            key === "square" && !hasActivity ? null : (
-              <button
-                type="button"
-                key={key}
-                aria-pressed={key === format}
-                onClick={() => {
-                  if (key !== format) select(key);
-                }}
-              >
-                {formats[key]}
-              </button>
-            ),
-          )}
+          {available.map((key) => (
+            <button
+              type="button"
+              key={key}
+              aria-pressed={key === format}
+              onClick={() => {
+                if (key !== format) select(key);
+              }}
+            >
+              {formats[key]}
+            </button>
+          ))}
         </div>
         <figure className="year-review-artwork" data-format={format} aria-busy={!loaded && !failed}>
-          {failed ? (
-            <p role="alert">
-              Preview unavailable. <button onClick={() => select(format)}>Retry</button>
-            </p>
-          ) : (
-            !loaded && (
-              <p role="status">
-                <span className="search-spinner" aria-hidden="true" />
-                <span>Generating recap image…</span>
-              </p>
-            )
-          )}
-          {src && (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img
-              key={retry}
-              src={src}
-              alt={`2026 in review · ${formats[format]} ${format === "square" ? "" : "share image"}`}
-              width={1200}
-              height={format === "square" ? 1200 : format === "x" ? 600 : 800}
-              onLoad={() => {
-                setFailure(undefined);
-                setLoaded(true);
-              }}
-              onError={() => setFailure(format)}
-              style={{ visibility: loaded ? "visible" : "hidden" }}
-            />
-          )}
+          {status}
+          <button
+            type="button"
+            className="recap-expand"
+            ref={opener}
+            aria-label={`Open ${formats[format]} in recap gallery`}
+            aria-haspopup="dialog"
+            disabled={!loaded || failed}
+            onClick={() => {
+              setExpanded(true);
+              setShowControls(true);
+              gallery.current?.showModal();
+            }}
+          >
+            {src && (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img
+                key={retry}
+                src={src}
+                alt={alt}
+                width={1200}
+                height={format === "square" ? 1200 : format === "x" ? 600 : 800}
+                onLoad={() => {
+                  setFailure(undefined);
+                  setLoaded(true);
+                }}
+                onError={() => setFailure(format)}
+                style={{ visibility: loaded ? "visible" : "hidden" }}
+              />
+            )}
+          </button>
         </figure>
+        <dialog
+          className="recap-gallery"
+          role="dialog"
+          aria-label="Recap gallery"
+          ref={gallery}
+          data-controls={showControls || !loaded || failed}
+          onClose={() => {
+            setExpanded(false);
+            swipe.current = null;
+            (opener.current?.disabled
+              ? opener.current
+                  .closest(".review-finish")
+                  ?.querySelector<HTMLButtonElement>(".review-formats [aria-pressed=true]")
+              : opener.current
+            )?.focus({ preventScroll: true });
+          }}
+          onKeyDown={(event) => {
+            if (event.key === "Tab") setShowControls(true);
+            if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
+              event.preventDefault();
+              move(event.key === "ArrowRight" ? 1 : -1);
+            }
+          }}
+          onTouchStart={(event) => {
+            const touch = event.touches[0];
+            swipe.current =
+              event.touches.length === 1 && !(event.target as Element).closest("button")
+                ? { x: touch.clientX, y: touch.clientY }
+                : null;
+          }}
+          onTouchEnd={(event) => {
+            const start = swipe.current;
+            swipe.current = null;
+            if (!start || (window.visualViewport && window.visualViewport.scale > 1)) return;
+            const touch = event.changedTouches[0];
+            const dx = touch.clientX - start.x,
+              dy = touch.clientY - start.y;
+            if (Math.abs(dx) > 48 && Math.abs(dx) > 2 * Math.abs(dy)) {
+              event.preventDefault();
+              move(dx < 0 ? 1 : -1);
+            }
+          }}
+        >
+          <button
+            className="recap-gallery-close"
+            type="button"
+            aria-label="Close gallery"
+            onClick={() => gallery.current?.close()}
+          >
+            <svg
+              width="22"
+              height="22"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+              aria-hidden="true"
+            >
+              <path d="M6 6l12 12M18 6 6 18" />
+            </svg>
+          </button>
+          {expanded &&
+            (status || (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img src={src} alt={alt} draggable={false} onClick={() => setShowControls((visible) => !visible)} />
+            ))}
+          <div className="recap-gallery-controls">
+            <button type="button" aria-label="Previous image" onClick={() => move(-1)}>
+              <svg
+                width="20"
+                height="20"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2"
+                strokeLinecap="round"
+                aria-hidden="true"
+              >
+                <path d="m15 5-7 7 7 7" />
+              </svg>
+            </button>
+            <span aria-live="polite" aria-atomic="true">
+              {formats[format]}{" "}
+              <small>
+                {index + 1} / {available.length}
+              </small>
+            </span>
+            <button type="button" aria-label="Next image" onClick={() => move(1)}>
+              <svg
+                width="20"
+                height="20"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2"
+                strokeLinecap="round"
+                aria-hidden="true"
+              >
+                <path d="m9 5 7 7-7 7" />
+              </svg>
+            </button>
+          </div>
+        </dialog>
       </div>
       <div className="year-review-actions">
         {children}

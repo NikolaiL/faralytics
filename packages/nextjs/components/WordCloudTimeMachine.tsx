@@ -40,7 +40,15 @@ function faded(pose: WordPose): WordPose {
   return { ...pose, opacity: 0, width: pose.width * 0.65, height: pose.height * 0.65 };
 }
 
-export function WordCloudCanvas({ words }: { words?: WordCloudFrame["words"] }) {
+const recapInk: WordPose["color"][] = [
+  [214, 255, 63],
+  [255, 162, 220],
+  [139, 232, 255],
+  [199, 165, 255],
+  [255, 209, 143],
+  [240, 224, 255],
+];
+export function WordCloudCanvas({ words, recap = false }: { words?: WordCloudFrame["words"]; recap?: boolean }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const anchors = useRef(new Map<string, WordAnchor>());
   const visible = useRef(new Map<string, PaintedWord>());
@@ -89,7 +97,9 @@ export function WordCloudCanvas({ words }: { words?: WordCloudFrame["words"] }) 
           height: angle ? width : height,
           angle: (angle * Math.PI) / 180,
           opacity: 1,
-          color: wordColor(index, count / words[0][1]),
+          color: recap
+            ? recapInk[index === 0 ? 0 : 1 + ((index - 1) % (recapInk.length - 1))]
+            : wordColor(index, count / words[0][1]),
         },
       };
     });
@@ -105,7 +115,7 @@ export function WordCloudCanvas({ words }: { words?: WordCloudFrame["words"] }) 
     ];
     const motion = window.matchMedia("(prefers-reduced-motion: reduce)");
     const started = performance.now();
-    const duration = initialized.current ? animationMs : 0;
+    const duration = recap ? 1150 : initialized.current ? animationMs : 0;
     initialized.current = true;
     let handle = 0;
 
@@ -116,8 +126,10 @@ export function WordCloudCanvas({ words }: { words?: WordCloudFrame["words"] }) 
       const occupied: Parameters<typeof fitMovingWord>[1] = [];
       const painted = new Map<string, PaintedWord>();
       context.clearRect(0, 0, cloudWidth, cloudHeight);
-      for (const { word, ink, from, pose } of movements) {
-        const current = interpolateWord(from, pose, progress);
+      for (const [index, { word, ink, from, pose }] of movements.entries()) {
+        // Let the most frequent words arrive first, at their final packed positions.
+        const phase = recap ? Math.max(0, Math.min(1, (elapsed - index * 0.015) * 2.5)) : progress;
+        const current = interpolateWord(from, pose, recap ? 1 - (1 - phase) ** 3 : phase);
         if (current.opacity < 0.01) continue;
         const fitted = fitMovingWord(current, occupied);
         if (!fitted || fitted.pose.opacity < 0.01) continue;
@@ -139,7 +151,7 @@ export function WordCloudCanvas({ words }: { words?: WordCloudFrame["words"] }) 
 
     paint(started);
     return () => cancelAnimationFrame(handle);
-  }, [words]);
+  }, [words, recap]);
 
   return (
     <canvas

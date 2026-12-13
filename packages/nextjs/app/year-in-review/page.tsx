@@ -99,6 +99,11 @@ export default async function YearReviewPage({ searchParams }: PageProps) {
     );
   }
   return (
-    <YearReviewExplorer initialUser={initialUser} previewOnly={!yearReviewCanMint()} draft={!yearReviewIsPublic()} />
+    <YearReviewExplorer
+      globalPosts={process.env.CAST_ENGAGEMENT_DAILY === "1"}
+      initialUser={initialUser}
+      previewOnly={!yearReviewCanMint()}
+      draft={!yearReviewIsPublic()}
+    />
   );
 }

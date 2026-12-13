@@ -12,7 +12,7 @@ import {
 import { loadPeakHours } from "~~/lib/peak-hours-data";
 import { prepareYearReviewSquare } from "~~/components/YearReviewSquare";
 import { prepareTopCastersOg } from "~~/components/TopCastersOg";
-import { casterMetrics, casterPath, casterPeriods, casterSelection, casterTitle } from "~~/lib/top-casters";
+import { casterMetrics, casterPath, casterPeriodLabel, casterSelection, casterTitle } from "~~/lib/top-casters";
 import { loadTopCasters } from "~~/lib/top-casters-data";
 import {
   hasReviewActivity,
@@ -149,7 +149,7 @@ async function prepareTopCasters(input: Record<string, unknown>) {
       attributes: [
         { trait_type: "Type", value: "Top Casters" },
         { trait_type: "Category", value: casterMetrics[metric] },
-        { trait_type: "Period", value: casterPeriods[selection.period] },
+        { trait_type: "Period", value: casterPeriodLabel(selection.period) },
         { trait_type: "From", value: data.start },
         { trait_type: "Through", value: data.through },
         ...(selection.user

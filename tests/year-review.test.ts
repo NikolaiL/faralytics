@@ -34,7 +34,7 @@ function moduleFrom(path: string, mocks: Record<string, unknown>, env: Record<st
   }).outputText;
   const module = { exports: {} as any };
   runInNewContext(code, {
-    module, exports: module.exports, Buffer, URL, URLSearchParams, Response,
+    module, exports: module.exports, Buffer, URL, URLSearchParams, Response, ReadableStream, TextEncoder,
     process: { env: { YEAR_REVIEW_PASSWORD: "test password", YEAR_REVIEW_SHARE_SECRET: "test signing key", ...env } },
     require: (id: string) => Object.hasOwn(mocks, id) ? mocks[id] : require(id),
   });
@@ -164,10 +164,10 @@ test("both social images use the slide's forty words and rank three stats withou
   for (const height of [600, 800]) {
     const element = await og.prepareYearReviewOg(data, height);
     const text = content(element.type(element.props));
-    assert.match(text, /9 Original casts #1 · Top 0\.01%/);
-    assert.match(text, /8 Replies sent #12 · Top 0\.1%/);
-    assert.match(text, /66 Likes received #3,456 · Top 2%/);
-    assert.doesNotMatch(text, /active days/i);
+    assert.match(text, /9 Original casts #1\b/);
+    assert.match(text, /8 Replies sent #12\b/);
+    assert.match(text, /66 Likes received #3,456\b/);
+    assert.doesNotMatch(text, /active days|Top [0-9.]+%/i);
   }
   assert.equal(selections.length, 2);
   for (const selection of selections) assert.deepEqual(selection, words.slice(0, cloudLayout.cloudCanvasWordLimit));
@@ -181,7 +181,9 @@ test("square artwork uses the Activity daily grid and masks dates after its cuto
     "~~/lib/year-review-data": { loadYearReviewAvatars: async () => [] },
   });
   const data = {
-    profile: { fid: "37", username: "example" }, end: "2026-02-01", words: [], mutual: [], topPost: null,
+    profile: { fid: "37", username: "example" }, end: "2026-02-01", words: [], topPost: null,
+    mutual: Array.from({length:7}, (_,i)=>({profile:{fid:String(i+1)}, mutual:10-i})),
+    ratings: { "Active days": {rank: 317, topPercent: 0.04} },
     activity: { casts: 1, replies: 0, recasts: 0, likes: 0, activeDays: 1, longestStreak: 1 },
     received: { replies: 0, recasts: 0, likes: 0, people: 0 },
     follows: { followed: 0, unfollowed: 0, followedYou: 0, unfollowedYou: 0 },
@@ -190,15 +192,20 @@ test("square artwork uses the Activity daily grid and masks dates after its cuto
     { day: "2026-01-01", actions: 10 }, { day: "2026-02-02", actions: 99999 },
   ]});
   const rectangles: any[] = [];
+  const portraits: number[] = [];
   const text: string[] = [];
   function visit(node: any) {
     if (Array.isArray(node)) return node.forEach(visit);
     if (!node || typeof node !== "object") return;
     if (node.type === "span") text.push([node.props.children].flat().filter(v => typeof v === "string").join(""));
     if (node.type === "rect") rectangles.push(node);
+    if (node.type === square.Portrait) portraits.push(node.props.size);
     visit(node.props?.children);
   }
   visit(tree);
+  assert.deepEqual(portraits, Array(8).fill(88));
+  assert.ok(text.includes("#317"));
+  assert.doesNotMatch(text.join(" "), /Top [0-9.]+%/);
   assert.ok(text.includes("Active days · 3.1%"));
   assert.ok(!text.some(s => /longest streak/i.test(s)));
   assert.equal(rectangles.length, 365);
@@ -272,7 +279,7 @@ test("What you did opens the recap without moving the eight ClickHouse rating po
     topPost: null, words: [], days: [], channels: null, mutual: [], coverage: "",
   };
   const slides = review.yearReviewSections(data);
-  assert.deepEqual(slides.map(s => s.kind), ["outgoing", "responses", "connections", "channels", "words", "people"]);
+  assert.deepEqual(slides.map(s => s.kind), ["outgoing", "activity", "responses", "connections", "channels", "words", "people"]);
   assert.equal(slides[0].title, "What you did");
   assert.equal(review.activeDayPercent({ ...data, end:"2026-01-02" }), "100%");
   assert.equal(review.activeDayPercent({ ...data, end:"2026-01-03" }), "66.7%");
@@ -283,7 +290,7 @@ test("What you did opens the recap without moving the eight ClickHouse rating po
     {metric:13,score:0,rank:10},
   ], 72000);
   assert.deepEqual(Object.keys(ranks),["Likes received"]);
-  assert.equal(review.reviewRankLabel(ranks["Likes received"]),"#23 · Top 0.03%");
+  assert.equal(review.reviewRankLabel(ranks["Likes received"]),"#23");
   assert.deepEqual(review.ratedReviewStats(data), [
     ["Original casts", 10], ["Replies sent", 20], ["Recasts sent", 30], ["Likes sent", 40],
     ["Replies received", 50], ["Recasts received", 60], ["Likes received", 70], ["Distinct people", 0],
@@ -334,6 +341,9 @@ test("yearly ranks distinguish Top Casters positions, follow directions and exac
 test("all-post response ranks and distinct follows use the correct yearly source and cutoff", () => {
   assert.match(sql.yearReviewReceivedSql,/FROM snapchain.received_actions FINAL/);
   assert.doesNotMatch(sql.yearReviewReceivedSql,/parent_hash|cast_hash/);
+  assert.match(sql.yearReviewReceivedSql,/grouping\(month_num, utc_hour, weekday_num\)/);
+  assert.match(sql.yearReviewReceivedSql,/GROUP BY GROUPING SETS \(\(\), \(month_num\), \(utc_hour\), \(weekday_num\)\)/);
+  assert.match(sql.yearReviewReceivedSql,/uniqExact\(fid\) AS people/);
   assert.match(sql.yearReviewReceivedSql,/fid != recipient_fid/);
   assert.match(sql.yearReviewTopPostSql,/empty\(parent_hash\)/);
   assert.match(sql.yearReviewRatingsSql,/FROM farcaster.top_casters_daily/);
@@ -342,4 +352,49 @@ test("all-post response ranks and distinct follows use the correct yearly source
   assert.match(sql.yearReviewFollowRanksSql,/through = \{end:Date\}/);
   for(const q of [sql.yearReviewRatingsSql,sql.yearReviewChannelRanksSql,sql.yearReviewFollowRanksSql])
     assert.match(q,/ORDER BY score DESC, fid ASC/);
+});
+
+test("stream returns the overview before the post, signals failure and isolates the global switch", async () => {
+  const makeRoute = (fail: boolean, enabled: boolean) => {
+    let finish!: () => void;
+    const later = new Promise<void>(resolve => { finish = resolve; });
+    const route = moduleFrom("app/api/year-in-review/route.ts", {
+      "~~/lib/activity": activity,
+      "~~/lib/data": { resolveAccount: async () => "5818" },
+      "~~/lib/year-review": review,
+      "~~/lib/year-review-share": { protectedYearReviewSharePath: () => undefined },
+      "~~/lib/year-review-access": { yearReviewAccess: async () => "allowed" },
+      "~~/lib/year-review-data": {
+        readGlobalReviewPosts: async () => [{ interactions: 22 }],
+        readYearReview: async (fid: string, end: string, emit: (event: unknown) => void) => {
+          emit({ part: "overview", data: { profile: { fid }, end } });
+          await later;
+          if (fail) throw new Error("private database details");
+          emit({ part: "post", data: { topPost: null } });
+        },
+      },
+      "~~/utils/reportServerError": { withErrorReporting: (_: unknown, fn: unknown) => fn, reportServerError: () => {} },
+    }, { CAST_ENGAGEMENT_DAILY: enabled ? "1" : "0" });
+    return { route, finish };
+  };
+  for (const fail of [false, true]) {
+    const { route, finish } = makeRoute(fail, !fail);
+    const response = await route.GET({ nextUrl: new URL("https://example.com/api/year-in-review?fid=5818&stream=1") });
+    assert.match(response.headers.get("Content-Type"), /ndjson/);
+    const reader = response.body.getReader();
+    const read = async () => JSON.parse(new TextDecoder().decode((await reader.read()).value));
+    const first = await read();
+    assert.equal(first.part, "overview");
+    assert.equal(first.data.profile.fid, "5818");
+    finish();
+    if (fail) assert.deepEqual(await read(), { part: "error" });
+    else {
+      assert.equal((await read()).part, "post");
+      assert.deepEqual(await read(), { part: "done" });
+    }
+    assert.equal((await reader.read()).done, true);
+    const global = await route.GET({ nextUrl: new URL("https://example.com/api/year-in-review?global=1") });
+    assert.equal(global.status, fail ? 404 : 200);
+    if (!fail) assert.equal((await global.json()).posts[0].interactions, 22);
+  }
 });

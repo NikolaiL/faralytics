@@ -3,6 +3,15 @@ import { createHash } from "node:crypto";
 import { unstable_cache } from "next/cache";
 import { fillDays, summarize, utcDate } from "~~/lib/activity";
 import { loadAvatar } from "~~/lib/avatar";
+import {
+  reviewMonths,
+  dailySeries,
+  splitClockRows,
+  splitResponseRows,
+  type ResponseClockRow,
+  type ClockRow,
+  type SentMetric,
+} from "~~/lib/review-charts";
 import { query } from "~~/lib/clickhouse";
 import { loadProfiles } from "~~/lib/profile-data";
 import { readWordCounts } from "~~/lib/word-cloud-data";
@@ -11,6 +20,8 @@ import {
   yearReviewStart,
   matchedReviewRatings,
   type YearReview,
+  type ReviewUpdate,
+  type GlobalReviewPost,
   frequencyRating,
   type ReviewFrequency,
   type ReviewRankRow,
@@ -27,6 +38,8 @@ import {
   yearReviewCalendarRanksSql,
   yearReviewChannelRanksSql,
   yearReviewTopPostSql,
+  yearReviewDailyTopPostSql,
+  yearReviewGlobalPostsSql,
   yearReviewReceivedSql,
 } from "~~/lib/year-review-queries";
 import { summarizeChannels, type ChannelPosts } from "~~/lib/year-review-channels";
@@ -43,8 +56,6 @@ async function readChannels(params: Record<string, string>) {
   }
 }
 
-type Counts = { casts: number; replies: number; recasts: number; likes: number };
-type Received = YearReview["received"];
 type Mutual = { fid: string; sent: number; received: number; mutual: number };
 
 const paramsFor = (end: string) => ({ start: yearReviewStart, end });
@@ -160,62 +171,30 @@ async function loadFollows(params: Record<string, string>) {
   return query<{ direction: "in" | "out"; follows: number; unfollows: number }>(yearReviewFollowsSql, params);
 }
 
-const readReviewTotals = unstable_cache(
-  async (fid: string, end: string): Promise<YearReview> => {
+const readReviewCore = unstable_cache(
+  async (fid: string, end: string) => {
     const params = { fid, start: yearReviewStart, end };
-    const startSecond = utcDate(yearReviewStart).getTime() / 1000 - farcasterEpoch;
-    const lastSecond = utcDate(end).getTime() / 1000 - farcasterEpoch + 86399;
-    const [sent, [received], [top], follows, [words], [profile], [status], peers, channels] = await Promise.all([
-      query<Counts & { day: string; actions: number }>(yearReviewOutgoingSql, params),
-      query<Received>(yearReviewReceivedSql, params),
-      query<{ cast_hash: string; interactions: number }>(yearReviewTopPostSql, params, { timeoutMs: 35000 }),
-      loadFollows(params),
-      readWordCounts(fid, startSecond, [lastSecond]),
+    const [rows, [profile], [status]] = await Promise.all([
+      query<ClockRow>(yearReviewOutgoingSql, params),
       loadProfiles([fid], 10000).catch(() => [{ fid, username: null, display_name: null }]),
       query<{ coverage: string }>(
         "SELECT coverage FROM farcaster.dataset_status LIMIT 1",
         {},
         { timeoutMs: 4000 },
       ).catch(() => []),
-      query<Mutual>(yearReviewMutualSql, params, { timeoutMs: 30000 }),
-      rankedChannels(params),
     ]);
-    const count = (field: keyof Counts) => sent.reduce((sum, row) => sum + Number(row[field]), 0);
+    const { days: sent, hours, weekdays } = splitClockRows(rows);
+    const count = (field: SentMetric) => sent.reduce((sum, row) => sum + Number(row[field]), 0);
     const days = sent.map(({ day, actions }) => ({ day, actions: Number(actions) }));
     const { activeDays, longestStreak } = summarize(fillDays(days, yearReviewStart, end, end));
-    const incoming = follows.find(({ direction }) => direction === "in");
-    const outgoing = follows.find(({ direction }) => direction === "out");
-    const topHash = top && /^[0-9a-f]{40}$/i.test(top.cast_hash) ? top.cast_hash : null;
-    const [peerProfiles, [cast]] = await Promise.all([
-      loadProfiles(
-        peers.map(({ fid }) => fid),
-        6000,
-      ).catch(() => []),
-      topHash
-        ? query<{ text: string; timestamp: number }>(
-            yearReviewPostSql,
-            { fid, hash: topHash },
-            { timeoutMs: 4000 },
-          ).catch(() => [])
-        : [],
-    ]);
-    const profilesByFid = new Map(peerProfiles.map((item) => [item.fid, item]));
-    let topPost: YearReview["topPost"] = null;
-    if (top && topHash) {
-      const hash = `0x${topHash}`;
-      topPost = {
-        hash,
-        url: `https://farcaster.xyz/~/conversations/${hash}`,
-        text: cast?.text.trim() ?? "",
-        postedAt: cast ? new Date((Number(cast.timestamp) + farcasterEpoch) * 1000).toISOString() : null,
-        interactions: Number(top.interactions),
-      };
-    }
     return {
       profile,
       end,
       days,
-      ...channels,
+      months: reviewMonths(sent, end),
+      hours,
+      weekdays,
+      dailyByType: dailySeries(sent),
       activity: {
         casts: count("casts"),
         replies: count("replies"),
@@ -224,47 +203,214 @@ const readReviewTotals = unstable_cache(
         activeDays,
         longestStreak,
       },
-      received: {
-        replies: Number(received?.replies ?? 0),
-        likes: Number(received?.likes ?? 0),
-        recasts: Number(received?.recasts ?? 0),
-        people: Number(received?.people ?? 0),
-      },
-      topPost,
-      mutual: peers.map((peer) => ({
-        profile: profilesByFid.get(peer.fid) ?? { fid: peer.fid, username: null, display_name: null },
-        sent: Number(peer.sent),
-        received: Number(peer.received),
-        mutual: Number(peer.mutual),
-      })),
+      coverage: status?.coverage ?? "Older pruned or deleted actions may be unavailable.",
+    };
+  },
+  ["year-review-core-v7"],
+  { revalidate: 900 },
+);
+
+const readReviewCounts = unstable_cache(
+  async (fid: string, end: string) => {
+    const params = { fid, ...paramsFor(end) };
+    const [rows, follows] = await Promise.all([
+      query<ResponseClockRow>(yearReviewReceivedSql, params),
+      loadFollows(params),
+    ]);
+    const incoming = follows.find(({ direction }) => direction === "in");
+    const outgoing = follows.find(({ direction }) => direction === "out");
+    return {
+      ...splitResponseRows(rows, end),
       follows: {
         followed: Number(outgoing?.follows ?? 0),
         unfollowed: Number(outgoing?.unfollows ?? 0),
         followedYou: Number(incoming?.follows ?? 0),
         unfollowedYou: Number(incoming?.unfollows ?? 0),
       },
-      words: words.words,
-      coverage: status?.coverage ?? "Older pruned or deleted actions may be unavailable.",
     };
   },
-  ["year-review-2026-v8"],
+  ["year-review-counts-v2"],
   { revalidate: 900 },
 );
 
-export async function readYearReview(fid: string, end: string): Promise<YearReview> {
-  const [data, ranked, follows, calendar, people] = await Promise.all([
-    readReviewTotals(fid, end),
+const readReviewExtras = unstable_cache(
+  async (fid: string, end: string) => {
+    const params = { fid, ...paramsFor(end) };
+    const startSecond = utcDate(yearReviewStart).getTime() / 1000 - farcasterEpoch;
+    const lastSecond = utcDate(end).getTime() / 1000 - farcasterEpoch + 86399;
+    const [[words], peers] = await Promise.all([
+      readWordCounts(fid, startSecond, [lastSecond]),
+      query<Mutual>(yearReviewMutualSql, params, { timeoutMs: 30000 }),
+    ]);
+    const peerProfiles = await loadProfiles(
+      peers.map(({ fid }) => fid),
+      6000,
+    ).catch(() => []);
+    const profilesByFid = new Map(peerProfiles.map((item) => [item.fid, item]));
+    return {
+      words: words.words,
+      mutual: peers.map((peer) => ({
+        profile: profilesByFid.get(peer.fid) ?? { fid: peer.fid, username: null, display_name: null },
+        sent: Number(peer.sent),
+        received: Number(peer.received),
+        mutual: Number(peer.mutual),
+      })),
+    };
+  },
+  ["year-review-extras-v1"],
+  { revalidate: 900 },
+);
+
+const readChannelsWithRanks = unstable_cache(
+  (fid: string, end: string) => rankedChannels({ fid, ...paramsFor(end) }),
+  ["year-review-channels-v1"],
+  { revalidate: 900 },
+);
+
+type PostScore = { cast_hash: string; interactions: number };
+const readTopPost = unstable_cache(
+  async (fid: string, end: string): Promise<YearReview["topPost"]> => {
+    const params = { fid, ...paramsFor(end) };
+    // Only use a complete snapshot covering this exact UTC cutoff.
+    const snapshot =
+      process.env.CAST_ENGAGEMENT_DAILY === "1"
+        ? await optionalRows(query<PostScore>(yearReviewDailyTopPostSql, params, { timeoutMs: 2500 }), "daily-posts")
+        : [];
+    const [top] = snapshot.length
+      ? snapshot
+      : await query<PostScore>(yearReviewTopPostSql, params, { timeoutMs: 35000 });
+    if (!top || !/^[0-9a-f]{40}$/i.test(top.cast_hash)) return null;
+    const [cast] = await query<{ text: string; timestamp: number }>(
+      yearReviewPostSql,
+      { fid, hash: top.cast_hash },
+      { timeoutMs: 4000 },
+    ).catch(() => []);
+    const hash = "0x" + top.cast_hash;
+    return {
+      hash,
+      url: `https://farcaster.xyz/~/conversations/${hash}`,
+      text: cast?.text.trim() ?? "",
+      postedAt: cast ? new Date((Number(cast.timestamp) + farcasterEpoch) * 1000).toISOString() : null,
+      interactions: Number(top.interactions),
+    };
+  },
+  ["year-review-net-post-v3"],
+  { revalidate: 3600 },
+);
+
+export async function readYearReview(
+  fid: string,
+  end: string,
+  progress?: (update: ReviewUpdate) => void,
+): Promise<YearReview> {
+  const core = readReviewCore(fid, end);
+  const ranks = Promise.all([
     optionalRows(readYearReviewRatings(fid, end), "ratings"),
     optionalRows(readFollowRanks(fid, end), "follow-ranks"),
     optionalRows(readCalendar(end), "calendar-ranks"),
-    optionalRows(readPeople(end), "people-ranks"),
   ]);
-  const population = calendar.reduce((sum, row) => sum + row.accounts, 0);
-  const mentionsReceived = Number(ranked.find((row) => Number(row.metric) === 9)?.score ?? 0);
-  const ratings = matchedReviewRatings({ ...data, mentionsReceived }, [...ranked, ...follows], population);
-  const active = frequencyRating(data.activity.activeDays, calendar, population);
-  const responders = frequencyRating(data.received.people, people, population);
-  if (active) ratings["Active days"] = active;
-  if (responders) ratings["Distinct people"] = responders;
-  return { ...data, mentionsReceived, ratings };
+  const initial = core.then(({ dailyByType, hours, weekdays, ...data }) => {
+    // The UI never presents these fields until the corresponding part has arrived.
+    const overview: YearReview = {
+      ...data,
+      channels: null,
+      topPost: null,
+      words: [],
+      mutual: [],
+      received: { replies: 0, likes: 0, recasts: 0, people: 0 },
+      follows: { followed: 0, unfollowed: 0, followedYou: 0, unfollowedYou: 0 },
+    };
+    // Keep calendar filters out of the immutable NFT metadata and static exports.
+    progress?.({ part: "overview", data: { ...overview, dailyByType, hours, weekdays } });
+    return overview;
+  });
+  const counts = Promise.all([initial, readReviewCounts(fid, end)]).then(([overview, { responseClock, ...data }]) => {
+    progress?.({ part: "counts", data: { ...data, responseClock } });
+    return { ...overview, ...data };
+  });
+  const extras = Promise.all([initial, readReviewExtras(fid, end)]).then(([, data]) => {
+    progress?.({ part: "extras", data });
+    return data;
+  });
+  const rated = Promise.all([counts, ranks]).then(([data, [ranked, follows, calendar]]) => {
+    const population = calendar.reduce((sum, row) => sum + row.accounts, 0);
+    const mentionsReceived = Number(ranked.find((row) => Number(row.metric) === 9)?.score ?? 0);
+    const ratings = matchedReviewRatings({ ...data, mentionsReceived }, [...ranked, ...follows], population);
+    const active = frequencyRating(data.activity.activeDays, calendar, population);
+    if (active) ratings["Active days"] = active;
+    progress?.({ part: "ratings", data: { ratings, mentionsReceived } });
+    return { ratings, mentionsReceived, population };
+  });
+  const channels = Promise.all([initial, readChannelsWithRanks(fid, end)]).then(([, result]) => {
+    progress?.({ part: "channels", data: result });
+    return result;
+  });
+  const responders = Promise.all([rated, counts, optionalRows(readPeople(end), "people-ranks")]).then(
+    ([{ population, ratings }, data, people]) => {
+      const rank = frequencyRating(data.received.people, people, population);
+      const updated = rank ? { ...ratings, "Distinct people": rank } : ratings;
+      progress?.({ part: "responders", data: { ratings: updated } });
+      return updated;
+    },
+  );
+  const post = counts.then(async (data) => {
+    const topPost = data.activity.casts && data.received.people ? await readTopPost(fid, end) : null;
+    progress?.({ part: "post", data: { topPost } });
+    return topPost;
+  });
+  const [data, { mentionsReceived }, channelData, ratings, topPost, extraData] = await Promise.all([
+    counts,
+    rated,
+    channels,
+    responders,
+    post,
+    extras,
+  ]);
+  return { ...data, ...extraData, ...channelData, ratings, mentionsReceived, topPost };
 }
+
+// The global list is independent of the visitor and never falls back to scanning all messages.
+export const readGlobalReviewPosts = unstable_cache(
+  async (end: string): Promise<GlobalReviewPost[]> => {
+    const rows = await query<{
+      author: string;
+      cast_hash: string;
+      like_count: number;
+      recast_count: number;
+      reply_count: number;
+      score: number;
+    }>(yearReviewGlobalPostsSql, paramsFor(end), { timeoutMs: 15000 });
+    if (!rows.length) return [];
+    const profiles = await loadProfiles(
+      rows.map((r) => r.author),
+      5000,
+    );
+    const byFid = new Map(profiles.map((p) => [p.fid, p]));
+    const posts = await Promise.all(
+      rows.map(async (row) => {
+        const [cast] = await query<{ text: string; timestamp: number }>(
+          yearReviewPostSql,
+          { fid: row.author, hash: row.cast_hash },
+          { timeoutMs: 4000 },
+        );
+        const profile = byFid.get(row.author);
+        if (!cast || !profile) return null;
+        const hash = "0x" + row.cast_hash;
+        return {
+          profile,
+          hash,
+          url: `https://farcaster.xyz/~/conversations/${hash}`,
+          text: cast.text.trim(),
+          postedAt: new Date((Number(cast.timestamp) + farcasterEpoch) * 1000).toISOString(),
+          interactions: Number(row.score),
+          likes: Number(row.like_count),
+          recasts: Number(row.recast_count),
+          replies: Number(row.reply_count),
+        };
+      }),
+    );
+    return posts.filter((post) => post !== null);
+  },
+  ["year-review-global-posts-v1"],
+  { revalidate: 900 },
+);
