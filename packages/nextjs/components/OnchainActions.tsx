@@ -67,7 +67,7 @@ const mintLabels = {
   friendship: "Mint Friendship NFT",
   interactions: "Mint Top Interactions NFT",
   "word-cloud": "Mint Word Cloud NFT",
-  "year-review": "Mint full recap NFT",
+  "year-review": "Mint square recap NFT",
   followers: "Mint Followers NFT",
   "follow-timeline": "Mint Follow Timeline NFT",
   "top-casters": "Mint Top Casters NFT",
@@ -94,6 +94,7 @@ function Actions({ activity, snapshot, disabled, autoMint, prepareReview }: Acti
   const [showWallets, setShowWallets] = useState(false);
   const [availableWallets, setAvailableWallets] = useState<Connector[]>([]);
   const [token, setToken] = useState<string | null>(null);
+  const [previewFailed, setPreviewFailed] = useState(false);
   const guard = useRef(false);
   const previousFocus = useRef<HTMLElement | null>(null);
   const initialMint = useRef(
@@ -101,8 +102,9 @@ function Actions({ activity, snapshot, disabled, autoMint, prepareReview }: Acti
   );
   useEffect(() => {
     if (!selection) return;
-    previousFocus.current = document.activeElement as HTMLElement;
+
     let active = true;
+    setPreviewFailed(false);
     setPreview("");
     setPrepared(null);
     setPrice(null);
@@ -140,7 +142,7 @@ function Actions({ activity, snapshot, disabled, autoMint, prepareReview }: Acti
             }
           })
           .catch(() => {
-            if (active) setMessage("Could not prepare the NFT image. Close and try again.");
+            if (active) setPreviewFailed(true);
           });
       }
     }
@@ -304,6 +306,7 @@ function Actions({ activity, snapshot, disabled, autoMint, prepareReview }: Acti
     }
   }
   function open(kind: Selection["kind"]) {
+    previousFocus.current = document.activeElement as HTMLElement;
     setMessage("");
     setShowWallets(false);
     setTx(null);
@@ -464,105 +467,122 @@ function Actions({ activity, snapshot, disabled, autoMint, prepareReview }: Acti
                 }
               }}
             >
-              <h2 id="payment-title">
-                {isMint
-                  ? selection.resume
-                    ? "Finish NFT upload"
-                    : "kind" in selection.input
-                      ? mintLabels[selection.input.kind]
-                      : "Keep this year forever"
-                  : "A coffee for the creator"}
-              </h2>
-              {isMint &&
-                (preview ? (
-                  <img className="nft-preview" src={preview} alt="Exact permanent NFT artwork preview" />
-                ) : (
-                  <p>Preparing your NFT preview…</p>
-                ))}
-              <dl>
-                <dt>You pay</dt>
-                <dd>
-                  <NumberText>
-                    {isMint ? `0.001 ETH${price ? ` (≈ $${(price * 0.001).toFixed(2)})` : ""}` : "2 USDC (about $2)"}
-                  </NumberText>
-                </dd>
-                <dt>{isMint ? "Mint contract" : "Recipient"}</dt>
-                <dd>
-                  <Address address={isMint ? NFT.address : TREASURY} />
-                </dd>
-                {isMint && (
-                  <>
-                    <dt>Creator / fee recipient</dt>
-                    <dd>
-                      <Address address={TREASURY} />
-                    </dd>
-                  </>
-                )}
-                <dt>Network</dt>
-                <dd>Base · network fee shown by your wallet</dd>
-                {account.address && needsWallet && (
-                  <>
-                    <dt>Your wallet</dt>
-                    <dd>
-                      <Address address={account.address} />
-                    </dd>
-                  </>
-                )}
-              </dl>
-              <p>
-                {isMint
-                  ? "One transferable NFT of this snapshot. The image and metadata are pinned to public IPFS; their permanent content address is stored onchain. This is a snapshot of captured activity; it does not verify account ownership. Mint payments are final."
-                  : "A voluntary tip to support Faralytics. No purchase or NFT is included."}
-              </p>
-              {nativeCoffee && !isMint && (
-                <p>
-                  Farcaster’s send-money screen will open with <NumberText>2</NumberText> USDC and the recipient filled
-                  in.
-                </p>
-              )}
-              {showWallets && !account.isConnected && (
-                <div className="wallet-options" data-testid="wallet-options">
-                  <h3>Choose your wallet</h3>
-                  <p>
-                    Use an installed browser wallet, or connect with Coinbase Wallet. Connecting does not send a
-                    payment.
-                  </p>
-                  {availableWallets.map((connector) => (
-                    <button
-                      key={connector.uid}
-                      type="button"
-                      disabled={busy}
-                      data-testid={`connect-${connector.id}`}
-                      onClick={() => void connectBrowserWallet(connector)}
-                    >
-                      {connector.id === "injected" ? "Browser wallet" : connector.name} <span>↗</span>
-                    </button>
+              <div className="payment-body">
+                <h2 id="payment-title">
+                  {isMint
+                    ? selection.resume
+                      ? "Finish NFT upload"
+                      : "kind" in selection.input
+                        ? mintLabels[selection.input.kind]
+                        : "Keep this year forever"
+                    : "A coffee for the creator"}
+                </h2>
+                {isMint &&
+                  (preview ? (
+                    <img className="nft-preview" src={preview} alt="Exact permanent NFT artwork preview" />
+                  ) : (
+                    <div className="preview-pending" role="status">
+                      {previewFailed ? (
+                        <button type="button" className="audit-action" onClick={() => setSelection({ ...selection })}>
+                          Preview unavailable · Retry
+                        </button>
+                      ) : (
+                        <>
+                          <span className="search-spinner" /> Preparing your NFT preview…
+                        </>
+                      )}
+                    </div>
                   ))}
-                  {!availableWallets.some((connector) => connector.type === "injected") && (
-                    <p>No browser wallet extension detected. You can still use Coinbase Wallet.</p>
+                <dl>
+                  <dt>You pay</dt>
+                  <dd>
+                    <NumberText>
+                      {isMint ? `0.001 ETH${price ? ` (≈ $${(price * 0.001).toFixed(2)})` : ""}` : "2 USDC (about $2)"}
+                    </NumberText>
+                  </dd>
+                  <dt>{isMint ? "Mint contract" : "Recipient"}</dt>
+                  <dd>
+                    <Address address={isMint ? NFT.address : TREASURY} />
+                  </dd>
+                  {isMint && (
+                    <>
+                      <dt>Creator / fee recipient</dt>
+                      <dd>
+                        <Address address={TREASURY} />
+                      </dd>
+                    </>
                   )}
-                </div>
-              )}
-              {message && (
-                <p role="status" data-testid="payment-status">
-                  {message}
+                  <dt>Network</dt>
+                  <dd>Base · network fee shown by your wallet</dd>
+                  {account.address && needsWallet && (
+                    <>
+                      <dt>Your wallet</dt>
+                      <dd>
+                        <Address address={account.address} />
+                      </dd>
+                    </>
+                  )}
+                </dl>
+                <p>
+                  {isMint
+                    ? "One transferable NFT of this snapshot. The image and metadata are pinned to public IPFS; their permanent content address is stored onchain. This is a snapshot of captured activity; it does not verify account ownership. Mint payments are final."
+                    : "A voluntary tip to support Faralytics. No purchase or NFT is included."}
                 </p>
-              )}
-              {tx && (
-                <a className="transaction-link" href={`https://basescan.org/tx/${tx}`} target="_blank" rel="noreferrer">
-                  View transaction ↗
-                </a>
-              )}
-              {token && (
-                <a
-                  className="transaction-link"
-                  href={`https://opensea.io/assets/base/${NFT.address}/${token}`}
-                  target="_blank"
-                  rel="noreferrer"
-                >
-                  View NFT #{token} ↗
-                </a>
-              )}
+                {nativeCoffee && !isMint && (
+                  <p>
+                    Farcaster’s send-money screen will open with <NumberText>2</NumberText> USDC and the recipient
+                    filled in.
+                  </p>
+                )}
+                {showWallets && !account.isConnected && (
+                  <div className="wallet-options" data-testid="wallet-options">
+                    <h3>Choose your wallet</h3>
+                    <p>
+                      Use an installed browser wallet, or connect with Coinbase Wallet. Connecting does not send a
+                      payment.
+                    </p>
+                    {availableWallets.map((connector) => (
+                      <button
+                        key={connector.uid}
+                        type="button"
+                        disabled={busy}
+                        data-testid={`connect-${connector.id}`}
+                        onClick={() => void connectBrowserWallet(connector)}
+                      >
+                        {connector.id === "injected" ? "Browser wallet" : connector.name} <span>↗</span>
+                      </button>
+                    ))}
+                    {!availableWallets.some((connector) => connector.type === "injected") && (
+                      <p>No browser wallet extension detected. You can still use Coinbase Wallet.</p>
+                    )}
+                  </div>
+                )}
+                {message && (
+                  <p role="status" data-testid="payment-status">
+                    {message}
+                  </p>
+                )}
+                {tx && (
+                  <a
+                    className="transaction-link"
+                    href={`https://basescan.org/tx/${tx}`}
+                    target="_blank"
+                    rel="noreferrer"
+                  >
+                    View transaction ↗
+                  </a>
+                )}
+                {token && (
+                  <a
+                    className="transaction-link"
+                    href={`https://opensea.io/assets/base/${NFT.address}/${token}`}
+                    target="_blank"
+                    rel="noreferrer"
+                  >
+                    View NFT #{token} ↗
+                  </a>
+                )}
+              </div>
               <div className="payment-buttons">
                 {pendingNFT && selection.kind === "mint" && (
                   <button

@@ -62,10 +62,12 @@ export function FollowersOg({
       {data.series.map((series, index) => {
         const column = Math.floor(index / legendRows),
           row = index % legendRows;
-        const name = followerName(series),
+        const rawName = followerName(series),
+          limit = legendCols === 1 ? 17 : 14,
+          name = rawName.length > limit ? rawName.slice(0, limit - 1) + "…" : rawName,
           nameSize = many
-            ? Math.max(13, Math.min(17, 240 / name.length))
-            : Math.max(17, Math.min(23, 500 / name.length));
+            ? Math.max(16, Math.min(21, 252 / name.length))
+            : Math.max(19, Math.min(28, 389 / name.length));
         return (
           <div
             key={series.profile.fid}
@@ -200,7 +202,7 @@ export function FollowersOg({
               width: 46,
               justifyContent: "flex-end",
               color: "#a99aba",
-              fontSize: 15,
+              fontSize: 18,
             }}
           >
             {compactNumber(value)}
@@ -218,7 +220,7 @@ export function FollowersOg({
               width: 68,
               justifyContent: "center",
               color: "#a99aba",
-              fontSize: 14,
+              fontSize: 17,
             }}
           >
             {followerTick(ts, domain.start, domain.end)}

@@ -35,6 +35,16 @@ export function TopCasterList({
               : "Top 10"}
         </span>
       </div>
+      {user && list.rows.some((r) => r.fid === user) && (
+        <button
+          className="audit-action rank-jump"
+          onClick={(e) =>
+            e.currentTarget.parentElement?.querySelector(".caster-self")?.scrollIntoView({ block: "center" })
+          }
+        >
+          Jump to selected account ↓
+        </button>
+      )}
       <ol className="interaction-ranking">
         {list.rows.map((row, index) => {
           const profile = profiles.find((profile) => profile.fid === row.fid);

@@ -54,7 +54,7 @@ export const GET = withErrorReporting<{ params: Promise<{ format: string }> }>(
             height={height}
           />
         ) : (
-          <ActivityOg data={data} avatar={avatar} generatedAt={generatedAt} height={height} />
+          <ActivityOg social data={data} avatar={avatar} generatedAt={generatedAt} height={height} />
         ),
         {
           width: 1200,

@@ -18,15 +18,19 @@ export const GET = withErrorReporting<{ params: Promise<{ format: string }> }>(
       const p = request.nextUrl.searchParams;
       const { actor, target } = timelineSelection(p);
       const data = await loadTimelineShare({ actor, target }, p.get("ts") || Date.now().toString());
-      const sources = data.events.map((event) => event.actor.pfp_url);
-      data.events.forEach((event, index) => {
+      const visible = data.events.slice(0, format === "x.png" ? 6 : 10);
+      const sources = visible.map((event) => event.actor.pfp_url);
+      visible.forEach((event, index) => {
         sources[10 + index] = event.target.pfp_url;
       });
       sources[20] = data.filters.actor?.pfp_url;
       sources[21] = data.filters.target?.pfp_url;
+      const unique = new Map<string, Promise<Buffer | null>>();
       const avatars = await Promise.all(
         sources.map(async (source) => {
-          const bytes = await loadAvatar(source);
+          if (!source) return null;
+          if (!unique.has(source)) unique.set(source, loadAvatar(source));
+          const bytes = await unique.get(source);
           return bytes ? `data:image/png;base64,${bytes.toString("base64")}` : null;
         }),
       );

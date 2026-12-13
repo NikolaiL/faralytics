@@ -1,4 +1,6 @@
 "use client";
+import { sdk } from "@farcaster/miniapp-sdk";
+import { useMiniapp } from "./MiniappProvider";
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { NumberText } from "./NumberText";
@@ -31,25 +33,53 @@ export function StatsDashboard() {
     const timer = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(timer);
   }, []);
-  const [data, setData] = useState<LookupStats>();
+  const { ready, isMiniApp, fid } = useMiniapp();
+  const owner = isMiniApp && fid === "366713";
+  const [totals, setTotals] = useState<LookupStats["totals"]>();
+  const [privateData, setData] = useState<LookupStats>();
+  const [incoming, setIncoming] = useState<LookupStats>();
+  const [tool, setTool] = useState("");
+  const [limit, setLimit] = useState(10);
+  const data = owner ? privateData : undefined;
+  const rows = data?.latest.filter((row) => !tool || row.tool === tool) ?? [];
   const [tab, setTab] = useState<"latest" | "popular" | "users">("latest");
   const [error, setError] = useState("");
   useEffect(() => {
+    if (!ready) return;
+    if (!owner) {
+      setData(undefined);
+      setIncoming(undefined);
+    }
     let active = true,
       inFlight = false;
+    let loaded = false;
     const controller = new AbortController();
     async function refresh() {
       if (inFlight || document.visibilityState === "hidden") return;
       inFlight = true;
       try {
+        const token = owner ? (await sdk.quickAuth.getToken()).token : undefined;
         const response = await fetch("/api/stats", {
+          headers: token ? { Authorization: "Bearer " + token } : {},
           cache: "no-store",
           signal: AbortSignal.any([controller.signal, AbortSignal.timeout(45000)]),
         });
+        if (active && (response.status === 401 || response.status === 403)) {
+          setData(undefined);
+          setIncoming(undefined);
+        }
         if (!response.ok) throw new Error("Stats unavailable");
         const result = (await response.json()) as LookupStats;
         if (active) {
-          setData(result);
+          setTotals(result.totals);
+          if (owner && result.latest) {
+            if (loaded && window.scrollY > 240) setIncoming(result);
+            else {
+              loaded = true;
+              setData(result);
+              setIncoming(undefined);
+            }
+          }
           setError("");
         }
       } catch {
@@ -70,7 +100,7 @@ export function StatsDashboard() {
       clearInterval(timer);
       document.removeEventListener("visibilitychange", visible);
     };
-  }, []);
+  }, [owner, ready]);
   function profile(fid: string, tool = "activity", pair: string[] = []) {
     const account = data?.profiles.find((profile) => profile.fid === fid);
     const label = account?.username ? `@${account.username}` : account?.display_name || `FID ${fid}`;
@@ -120,14 +150,14 @@ export function StatsDashboard() {
           {error}
         </p>
       )}
-      {!data && !error && <p role="status">Loading lookup stats…</p>}
-      {data && (
+      {!totals && !error && <p role="status">Loading lookup stats…</p>}
+      {totals && (
         <>
           <div className="stats-overview">
             {[
-              ["Chart sessions", data.totals.sessions],
-              ["FID lookups", data.totals.lookups],
-              ["Different FIDs", data.totals.fids],
+              ["Chart sessions", totals.sessions],
+              ["FID lookups", totals.lookups],
+              ["Different FIDs", totals.fids],
             ].map(([label, value]) => (
               <div key={label}>
                 <strong>
@@ -137,6 +167,27 @@ export function StatsDashboard() {
               </div>
             ))}
           </div>
+          {!owner && (
+            <p className="stats-description">
+              Session details are private. Open this page in Farcaster with the creator account to view them.
+            </p>
+          )}
+        </>
+      )}
+      {data && (
+        <>
+          {incoming && incoming.latest[0]?.lastViewedAt !== data.latest[0]?.lastViewedAt && (
+            <button
+              className="audit-action stats-refresh"
+              onClick={() => {
+                setData(incoming);
+                setIncoming(undefined);
+                window.scrollTo(0, 0);
+              }}
+            >
+              Show updated lookups ↑
+            </button>
+          )}
           <p className="stats-updated">
             Updated <NumberText>{time(data.updatedAt)}</NumberText> UTC
           </p>
@@ -220,7 +271,25 @@ export function StatsDashboard() {
             <p>
               Latest <NumberText>50</NumberText> sessions · most recently updated first · UTC
             </p>
-            {data.latest.length ? (
+            <select
+              aria-label="Filter by tool"
+              className="audit-action"
+              value={tool}
+              onChange={(e) => {
+                setTool(e.target.value);
+                setLimit(10);
+              }}
+            >
+              <option value="">All tools</option>
+              {Array.from(new Set([...data.latest.map((row) => row.tool), tool]))
+                .filter(Boolean)
+                .map((t) => (
+                  <option key={t} value={t}>
+                    {toolName(t)}
+                  </option>
+                ))}
+            </select>
+            {rows.length ? (
               <div className="stats-table-scroll">
                 <table className="stats-table">
                   <thead>
@@ -233,7 +302,7 @@ export function StatsDashboard() {
                     </tr>
                   </thead>
                   <tbody>
-                    {data.latest.map((row) => (
+                    {rows.slice(0, limit).map((row) => (
                       <tr key={row.lookupId}>
                         <td>
                           <time dateTime={row.lastViewedAt} title={`${time(row.lastViewedAt)} UTC`}>
@@ -269,6 +338,11 @@ export function StatsDashboard() {
                     ))}
                   </tbody>
                 </table>
+                {rows.length > limit && (
+                  <button className="audit-action" onClick={() => setLimit((l) => l + 10)}>
+                    Show more sessions
+                  </button>
+                )}
               </div>
             ) : (
               <p>No lookups recorded yet.</p>

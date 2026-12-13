@@ -1,3 +1,4 @@
+import { createClient } from "@farcaster/quick-auth";
 import { unstable_cache } from "next/cache";
 import { getDb } from "~~/utils/db";
 import { loadProfiles } from "~~/lib/profile-data";
@@ -11,9 +12,25 @@ const profileNames = unstable_cache(
   ["stats-profile-names-v2"],
   { revalidate: 300 },
 );
-export const GET = withErrorReporting("/api/stats", async () => {
-  const headers = { "Cache-Control": "no-store", "X-Robots-Tag": "noindex, nofollow" };
+const auth = createClient();
+export const GET = withErrorReporting("/api/stats", async (request) => {
+  const headers = { "Cache-Control": "private, no-store", Vary: "Authorization", "X-Robots-Tag": "noindex, nofollow" };
   try {
+    const authorization = request.headers.get("authorization");
+    if (!authorization) {
+      const sql = getDb();
+      const [totals] = (await sql`SELECT (SELECT count(*)::text FROM lookup_events) AS sessions,
+        count(*)::text AS lookups, count(DISTINCT fid)::text AS fids FROM lookup_accounts`) as LookupStats["totals"][];
+      return Response.json({ updatedAt: new Date().toISOString(), totals }, { headers });
+    }
+    try {
+      if (!authorization.startsWith("Bearer ") || authorization.length > 8192) throw new Error();
+      const domain = new URL(process.env.NEXT_PUBLIC_URL || request.nextUrl.origin).host;
+      const payload = await auth.verifyJwt({ token: authorization.slice(7), domain });
+      if (String(payload.sub) !== "366713") return Response.json({ error: "Owner only" }, { status: 403, headers });
+    } catch {
+      return Response.json({ error: "Sign in with Farcaster" }, { status: 401, headers });
+    }
     const sql = getDb();
     // Select public display fields explicitly: never return IPs, cookie IDs or raw metadata.
     const [latest, popular, totals, topUsers] = (await sql.transaction([

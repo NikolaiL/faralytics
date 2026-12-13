@@ -5,7 +5,7 @@ import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { useLookupLog } from "~~/hooks/useLookupLog";
-import { PURPLES, type Profile } from "~~/lib/activity";
+import { validFid, PURPLES, type Profile } from "~~/lib/activity";
 import { LOGO_PIXELS } from "~~/lib/brand";
 import { friendshipLabels, friendshipPeriods, type FriendshipPage } from "~~/lib/friendship";
 import { interactionSelection } from "~~/lib/interaction-ranking";
@@ -98,107 +98,127 @@ function FriendshipResults({
 
   return (
     <>
-      <section className="timeline-feed" aria-label="Friendship timeline" aria-busy={loading}>
-        {error && (
-          <div className="timeline-error" role="alert">
-            <span>{error}</span>
-            <button type="button" onClick={() => loadPage(request.before)}>
-              Retry
-            </button>
-          </div>
-        )}
-        {!data && loading && (
-          <div className="timeline-loading" role="status">
-            <span className="search-spinner" />
-            Loading interactions…
-          </div>
-        )}
-        {data && !data.events.length && (
-          <div className="timeline-empty">
-            <h2>No captured interactions</h2>
-          </div>
-        )}
+      <div className="pair-layout">
         {data && (
-          <ol className="friendship-events" data-testid="friendship-events">
-            {data.events.map((event) => {
-              const [a, b] = data.profiles;
-              const left = event.actor === a.fid;
-              const [actor, target] = left ? [a, b] : [b, a];
-              const date = new Date(event.ts * 1000);
-              const castUrl = /^0x[0-9a-f]{40}$/i.test(event.castHash)
-                ? `https://farcaster.xyz/~/conversations/${event.castHash}`
-                : undefined;
-              const CastLink = castUrl ? "a" : "span";
-              const castLinkProps = castUrl
-                ? {
-                    href: castUrl,
-                    target: "_blank",
-                    rel: "noreferrer",
-                    onClick: (click: React.MouseEvent) => {
-                      if (!isMiniApp) return;
-                      click.preventDefault();
-                      void sdk.actions
-                        .viewCast({ hash: event.castHash })
-                        .catch(() => sdk.actions.openUrl(castUrl))
-                        .catch(() => {});
-                    },
-                  }
-                : {};
-              return (
-                <li
-                  className={`friendship-event ${left ? "is-left" : "is-right"} is-${event.action}`}
-                  key={`${event.ts}:${event.hash}`}
-                >
-                  <div className="friendship-bubble">
-                    <span className="sr-only">{name(actor)} </span>
-                    <CastLink className="timeline-verb" {...castLinkProps}>
-                      {friendshipLabels[event.action]}
-                    </CastLink>
-                    <span className="sr-only"> {name(target)}</span>
-                    <TimelineTime timestamp={date.toISOString()} now={now} />
-                  </div>
-                </li>
-              );
-            })}
-          </ol>
-        )}
-        {data?.nextCursor && (
-          <div className="timeline-more">
-            <button type="button" disabled={loading} onClick={() => loadPage(data.nextCursor!)}>
-              {loading ? "Loading…" : "Load older"}
-            </button>
-          </div>
-        )}
-      </section>
-      {data && (
-        <>
-          <section className="friendship-summary" aria-labelledby="friendship-stats">
-            <h2 id="friendship-stats">Interaction Stats</h2>
-            <div className="friendship-stats">
-              {friendshipPeriods.map(([period, label]) => {
-                const [a, b] = data.profiles.map((profile) => data.counts[profile.fid]?.[period] ?? 0);
-                return (
-                  <div className="chart-card" key={period}>
-                    <span>
-                      <NumberText>{label}</NumberText>
-                    </span>
-                    <strong aria-label={`${a + b} total interactions`}>{(a + b).toLocaleString("en-US")}</strong>
-                    <div className="friendship-split">
-                      <b title={name(data.profiles[0])}>
-                        <span className="sr-only">{name(data.profiles[0])} </span>
-                        {a.toLocaleString("en-US")}
-                      </b>
-                      <span aria-hidden="true">+</span>
-                      <b title={name(data.profiles[1])}>
-                        <span className="sr-only">{name(data.profiles[1])} </span>
-                        {b.toLocaleString("en-US")}
-                      </b>
+          <details className="pair-overview">
+            <summary>
+              <strong>
+                {Object.values(data.counts)
+                  .reduce((sum, c) => sum + c.all, 0)
+                  .toLocaleString("en-US")}
+              </strong>{" "}
+              interactions ·{" "}
+              <strong>
+                {Object.values(data.counts)
+                  .reduce((sum, c) => sum + c.days30, 0)
+                  .toLocaleString("en-US")}
+              </strong>{" "}
+              in the last 30 days
+            </summary>{" "}
+            <section className="friendship-summary" aria-labelledby="friendship-stats">
+              <h2 id="friendship-stats">Interaction Stats</h2>
+              <div className="friendship-stats">
+                {friendshipPeriods.map(([period, label]) => {
+                  const [a, b] = data.profiles.map((profile) => data.counts[profile.fid]?.[period] ?? 0);
+                  return (
+                    <div className="chart-card" key={period}>
+                      <span>
+                        <NumberText>{label}</NumberText>
+                      </span>
+                      <strong aria-label={`${a + b} total interactions`}>{(a + b).toLocaleString("en-US")}</strong>
+                      <div className="friendship-split">
+                        <b title={name(data.profiles[0])}>
+                          <span className="sr-only">{name(data.profiles[0])} </span>
+                          {a.toLocaleString("en-US")}
+                        </b>
+                        <span aria-hidden="true">+</span>
+                        <b title={name(data.profiles[1])}>
+                          <span className="sr-only">{name(data.profiles[1])} </span>
+                          {b.toLocaleString("en-US")}
+                        </b>
+                      </div>
                     </div>
-                  </div>
+                  );
+                })}
+              </div>
+            </section>
+          </details>
+        )}
+        <section className="timeline-feed" aria-label="Friendship timeline" aria-busy={loading}>
+          {error && (
+            <div className="timeline-error" role="alert">
+              <span>{error}</span>
+              <button type="button" onClick={() => loadPage(request.before)}>
+                Retry
+              </button>
+            </div>
+          )}
+          {!data && loading && (
+            <div className="timeline-loading" role="status">
+              <span className="search-spinner" />
+              Loading interactions…
+            </div>
+          )}
+          {data && !data.events.length && (
+            <div className="timeline-empty">
+              <h2>No captured interactions</h2>
+            </div>
+          )}
+          {data && (
+            <ol className="friendship-events" data-testid="friendship-events">
+              {data.events.map((event) => {
+                const [a, b] = data.profiles;
+                const left = event.actor === a.fid;
+                const [actor, target] = left ? [a, b] : [b, a];
+                const date = new Date(event.ts * 1000);
+                const castUrl = /^0x[0-9a-f]{40}$/i.test(event.castHash)
+                  ? `https://farcaster.xyz/~/conversations/${event.castHash}`
+                  : undefined;
+                const CastLink = castUrl ? "a" : "span";
+                const castLinkProps = castUrl
+                  ? {
+                      href: castUrl,
+                      target: "_blank",
+                      rel: "noreferrer",
+                      onClick: (click: React.MouseEvent) => {
+                        if (!isMiniApp) return;
+                        click.preventDefault();
+                        void sdk.actions
+                          .viewCast({ hash: event.castHash })
+                          .catch(() => sdk.actions.openUrl(castUrl))
+                          .catch(() => {});
+                      },
+                    }
+                  : {};
+                return (
+                  <li
+                    className={`friendship-event ${left ? "is-left" : "is-right"} is-${event.action}`}
+                    key={`${event.ts}:${event.hash}`}
+                  >
+                    <div className="friendship-bubble">
+                      <span className="sr-only">{name(actor)} </span>
+                      <CastLink className="timeline-verb" {...castLinkProps}>
+                        {friendshipLabels[event.action]}
+                      </CastLink>
+                      <span className="sr-only"> {name(target)}</span>
+                      <TimelineTime timestamp={date.toISOString()} now={now} />
+                    </div>
+                  </li>
                 );
               })}
+            </ol>
+          )}
+          {data?.nextCursor && (
+            <div className="timeline-more">
+              <button type="button" disabled={loading} onClick={() => loadPage(data.nextCursor!)}>
+                {loading ? "Loading…" : "Load older"}
+              </button>
             </div>
-          </section>
+          )}
+        </section>
+      </div>
+      {data && (
+        <>
           <ShareActions placement="below" heading="a friendship worth sharing:" disabled={false} onShare={onShare} />
           <OnchainActions snapshot={{ kind: "friendship", first, second, ts: ts || undefined }} />
           <ChartImages
@@ -241,10 +261,14 @@ function useSelectedProfile(input: string, attempt: number) {
 }
 
 export function Friendship({
+  initialPeriod,
+  initialMetric,
   initialFirst,
   initialSecond,
   initialTs,
 }: {
+  initialPeriod?: unknown;
+  initialMetric?: unknown;
   initialFirst: string;
   initialSecond: string;
   initialTs: string;
@@ -257,10 +281,19 @@ export function Friendship({
   const [selected, setSelected] = useState({ first: initialFirst, second: initialSecond });
   const [draft, setDraft] = useState(selected);
   const [attempt, setAttempt] = useState({ first: 0, second: 0 });
-  const [rankingFilters, setRankingFilters] = useState(() => interactionSelection(undefined, undefined));
+  const [rankingFilters, setRankingFilters] = useState(() => interactionSelection(initialPeriod, initialMetric));
   const [rankingShareSlot, setRankingShareSlot] = useState<HTMLDivElement | null>(null);
   const first = useSelectedProfile(selected.first, attempt.first);
   const second = useSelectedProfile(selected.second, attempt.second);
+  const firstId = first?.profile?.fid || (validFid(selected.first) ? selected.first : "");
+  const secondId = second?.profile?.fid || (validFid(selected.second) ? selected.second : "");
+  function changeRanking(next: typeof rankingFilters) {
+    setRankingFilters(next);
+    const url = new URL(window.location.href);
+    url.searchParams.set("period", next.period);
+    url.searchParams.set("metric", next.metric);
+    window.history.replaceState(null, "", url);
+  }
   async function share(target: ShareTarget) {
     if (!first?.profile || !second?.profile || first.profile.fid === second.profile.fid) return;
     setShareError("");
@@ -307,6 +340,8 @@ export function Friendship({
     }
     setMeaningful(true);
     const params = new URLSearchParams();
+    params.set("period", rankingFilters.period);
+    params.set("metric", rankingFilters.metric);
     if (next.first) params.set("first", next.first);
     if (next.second) params.set("second", next.second);
     window.history.replaceState(null, "", `/friendship${params.size ? `?${params}` : ""}`);
@@ -323,7 +358,7 @@ export function Friendship({
           </span>
           faralytics<span className="wordmark-dot">.</span>
         </Link>
-        {(first?.profile && !selected.second) || (second?.profile && !selected.first) ? (
+        {(firstId && !selected.second) || (secondId && !selected.first) ? (
           <div ref={setRankingShareSlot} style={{ display: "contents" }} />
         ) : (
           <ShareActions
@@ -339,13 +374,13 @@ export function Friendship({
           {shareError}
         </p>
       )}
-      <AppNavigation active="friendship" />
+      <AppNavigation active="friendship" fids={[firstId, secondId].filter(Boolean)} />
       <section className="timeline-intro">
         <span className="eyebrow">Farcaster analytics</span>
         <h1>
           Friendship<span>.</span>
         </h1>
-        <p>See how two accounts have interacted on Farcaster.</p>
+        <p>Enter one account for rankings or two for a timeline.</p>
       </section>
       <div className="friendship-timeline-header">
         {(["first", "second"] as const).map((field, index) => {
@@ -390,36 +425,38 @@ export function Friendship({
           );
         })}
       </div>
-      {first?.profile && second?.profile ? (
+      {firstId && secondId ? (
         <FriendshipResults
-          key={JSON.stringify([first.profile.fid, second.profile.fid, ts])}
-          first={first.profile.fid}
-          second={second.profile.fid}
+          key={JSON.stringify([firstId, secondId, ts])}
+          first={firstId}
+          second={secondId}
           ts={ts}
           onShare={share}
         />
-      ) : first?.profile && !selected.second ? (
+      ) : firstId && !selected.second ? (
         <EmbeddedInteractionRanking
-          key={`first:${first.profile.fid}`}
-          user={first.profile.fid}
+          key={`first:${firstId}`}
+          user={firstId}
           side="first"
           shareSlot={rankingShareSlot}
           selection={rankingFilters}
-          onSelectionChange={setRankingFilters}
+          onSelectionChange={changeRanking}
           onSelect={(fid) => apply("second", fid)}
         />
-      ) : second?.profile && !selected.first ? (
+      ) : secondId && !selected.first ? (
         <EmbeddedInteractionRanking
-          key={`second:${second.profile.fid}`}
-          user={second.profile.fid}
+          key={`second:${secondId}`}
+          user={secondId}
           side="second"
           shareSlot={rankingShareSlot}
           selection={rankingFilters}
-          onSelectionChange={setRankingFilters}
+          onSelectionChange={changeRanking}
           onSelect={(fid) => apply("first", fid)}
         />
       ) : (
-        <p className="empty-note">Choose one account for rankings or two for a Friendship timeline.</p>
+        <button className="audit-action example" onClick={() => apply("first", "366713")}>
+          Explore example rankings ↗
+        </button>
       )}
       <footer>
         <AddMiniappButton meaningfulInteraction={meaningful} />

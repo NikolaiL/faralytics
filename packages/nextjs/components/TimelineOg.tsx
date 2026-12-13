@@ -19,7 +19,8 @@ export function TimelineOg({
   const compact = height === 600;
   const { actor, target } = data.filters;
   const global = !actor && !target;
-  const rowHeight = compact ? (global ? 70 : 64) : 100;
+  const perColumn = compact ? 3 : 5;
+  const rowHeight = compact ? 111 : 100;
   const rowGap = compact && global ? 4 : 8;
   const rowTop = compact && global ? 180 : 190;
   const incoming = !!target && !actor,
@@ -104,7 +105,7 @@ export function TimelineOg({
       <div style={{ display: "flex", position: "absolute", left: 64, top: 147, fontSize: 15, color: "#a99aba" }}>
         {actor && target ? `Following ${name(target)}` : "Every new connection, a little more Farcaster."}
       </div>
-      {data.events.map((event, index) => {
+      {data.events.slice(0, perColumn * 2).map((event, index) => {
         const profile = outgoing ? event.target : event.actor;
         const pairs = !incoming && !outgoing;
         return (
@@ -115,8 +116,8 @@ export function TimelineOg({
               flexDirection: "column",
               justifyContent: "center",
               position: "absolute",
-              left: 64 + (index >= 5 ? 548 : 0),
-              top: rowTop + (index % 5) * (rowHeight + rowGap),
+              left: 64 + (index >= perColumn ? 548 : 0),
+              top: rowTop + (index % perColumn) * (rowHeight + rowGap),
               width: 524,
               height: rowHeight,
               background: "#17121f",
@@ -132,56 +133,56 @@ export function TimelineOg({
                     display: "flex",
                     position: "absolute",
                     left: 16,
-                    top: (rowHeight - (compact ? 52 : 72)) / 2,
+                    top: (rowHeight - (compact ? 66 : 72)) / 2,
                   }}
                 >
-                  {avatar(event.actor, index, compact ? 52 : 72)}
+                  {avatar(event.actor, index, compact ? 66 : 72)}
                 </div>
                 <div
                   style={{
                     display: "flex",
                     position: "absolute",
                     right: 16,
-                    top: (rowHeight - (compact ? 52 : 72)) / 2,
+                    top: (rowHeight - (compact ? 66 : 72)) / 2,
                   }}
                 >
-                  {avatar(event.target, index + 10, compact ? 52 : 72)}
+                  {avatar(event.target, index + 10, compact ? 66 : 72)}
                 </div>
                 <div
                   style={{
                     display: "flex",
                     position: "absolute",
-                    left: compact ? 78 : 98,
+                    left: compact ? 91 : 98,
                     top: compact ? 4 : 8,
                     maxWidth: compact ? 368 : 328,
                     whiteSpace: "nowrap",
                     overflow: "hidden",
                     textOverflow: "ellipsis",
                     color: "#b594ee",
-                    fontSize: compact ? 18 : 22,
+                    fontSize: compact ? 24 : 22,
                     fontWeight: 700,
                     lineHeight: 1,
                   }}
                 >
-                  {shorten(name(event.actor), 26)}
+                  {shorten(name(event.actor), compact ? 20 : 23)}
                 </div>
                 <div
                   style={{
                     display: "flex",
                     position: "absolute",
-                    right: compact ? 78 : 98,
+                    right: compact ? 91 : 98,
                     bottom: compact ? 4 : 8,
                     maxWidth: compact ? 368 : 328,
                     whiteSpace: "nowrap",
                     overflow: "hidden",
                     textOverflow: "ellipsis",
                     color: "#82b7ff",
-                    fontSize: compact ? 18 : 22,
+                    fontSize: compact ? 24 : 22,
                     fontWeight: 700,
                     lineHeight: 1,
                   }}
                 >
-                  {shorten(name(event.target), 26)}
+                  {shorten(name(event.target), compact ? 20 : 23)}
                 </div>
                 <div
                   style={{
@@ -201,14 +202,14 @@ export function TimelineOg({
                     style={{
                       display: "flex",
                       color: event.action === "follow" ? "#48d9ac" : "#ff8970",
-                      fontSize: compact ? 12 : 14,
+                      fontSize: compact ? 19 : 16,
                       fontWeight: 700,
                       lineHeight: 1,
                     }}
                   >
                     {event.action === "follow" ? "followed" : "unfollowed"}
                   </div>
-                  <div style={{ display: "flex", color: "#a99aba", fontSize: compact ? 11 : 12, lineHeight: 1 }}>
+                  <div style={{ display: "flex", color: "#a99aba", fontSize: compact ? 16 : 14, lineHeight: 1 }}>
                     <NumberText preserveSpaces>
                       {relativeEventTime(event.timestamp, Date.parse(data.generatedAt))}
                     </NumberText>
@@ -222,7 +223,7 @@ export function TimelineOg({
                     display: "flex",
                     width: "100%",
                     alignItems: "center",
-                    fontSize: compact ? 18 : 21,
+                    fontSize: compact ? 23 : 22,
                   }}
                 >
                   <div

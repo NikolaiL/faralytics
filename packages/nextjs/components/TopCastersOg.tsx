@@ -59,7 +59,8 @@ export async function prepareTopCastersOg(selection: CasterSelection, height: nu
           >
             {list.rows.slice(start, start + 5).map((row, offset) => {
               const index = start + offset;
-              const name = profiles[index]?.username ? `@${profiles[index]!.username}` : `FID ${row.fid}`;
+              const fullName = profiles[index]?.username ? `@${profiles[index]!.username}` : `FID ${row.fid}`;
+              const name = fullName.length > 17 ? fullName.slice(0, 16) + "…" : fullName;
               return (
                 <div
                   key={row.fid}
@@ -85,13 +86,13 @@ export async function prepareTopCastersOg(selection: CasterSelection, height: nu
                       overflow: "hidden",
                       textOverflow: "ellipsis",
                       whiteSpace: "nowrap",
-                      fontSize: 22,
+                      fontSize: name.length > 14 ? 20 : 25,
                       fontWeight: 700,
                     }}
                   >
                     {name}
                   </span>
-                  <span style={{ fontSize: 28, color: "#d6ff3f", fontWeight: 700 }}>
+                  <span style={{ fontSize: row.score > 999999 ? 23 : 30, color: "#d6ff3f", fontWeight: 700 }}>
                     {row.score.toLocaleString("en-US")}
                   </span>
                 </div>

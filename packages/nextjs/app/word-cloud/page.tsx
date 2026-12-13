@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { WordCloudExplorer } from "~~/components/WordCloudExplorer";
 import {
+  globalWordCloudPeriods,
   globalWordCloudSelection,
   wordCloudImageVersion,
   wordCloudPath,
@@ -14,11 +15,15 @@ const description = "Discover the words a Farcaster account uses most often.";
 
 export async function generateMetadata({ searchParams }: PageProps): Promise<Metadata> {
   const { user, period, at, ts } = await searchParams;
-  if (typeof user !== "string" || !/^@?[a-z0-9][a-z0-9.-]{0,62}$/i.test(user)) return { title, description };
+  if (user && (typeof user !== "string" || !/^@?[a-z0-9][a-z0-9.-]{0,62}$/i.test(user))) return { title, description };
   const selection = wordCloudSelection(period, at);
-  const shareTitle = `Farcaster Word Cloud · ${wordCloudPeriods[selection.period]}`;
+  const global = globalWordCloudSelection(period, typeof at === "string" ? at : null);
+  const shareTitle = `Farcaster Word Cloud · ${user ? wordCloudPeriods[selection.period] : globalWordCloudPeriods.find(([p]) => p === global.period)?.[1]}`;
   const origin = process.env.NEXT_PUBLIC_URL || "http://localhost:3100";
-  const path = wordCloudPath(user, selection, typeof ts === "string" ? ts : undefined);
+  const path =
+    typeof user === "string" && user
+      ? wordCloudPath(user, selection, typeof ts === "string" ? ts : undefined)
+      : "/word-cloud?" + new URLSearchParams(global);
   const url = new URL(path, origin).toString();
   const imageParams = new URL(url).searchParams;
   imageParams.set("v", wordCloudImageVersion);
@@ -61,6 +66,9 @@ export default async function WordCloudPage({ searchParams }: PageProps) {
       initialUser={initialUser}
       initialSelection={wordCloudSelection(initialUser ? period : undefined, at)}
       initialGlobalPeriod={globalWordCloudSelection(initialUser ? undefined : period).period}
+      initialGlobalAt={
+        initialUser ? undefined : globalWordCloudSelection(period, typeof at === "string" ? at : null).at
+      }
     />
   );
 }

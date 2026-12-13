@@ -1,4 +1,4 @@
-import { OgStats, OverallOgHeading } from "./OgStats";
+import { FeedStats } from "./OgStats";
 import { NumberText } from "./NumberText";
 import {
   accountName,
@@ -129,13 +129,13 @@ export function ComparisonOg({
           justifyContent: "space-between",
         }}
       >
-        <strong style={{ color: colors[0], fontSize: compact ? 32 : 40, fontWeight: 900, lineHeight: 1 }}>
+        <strong style={{ color: colors[0], fontSize: compact ? 36 : 48, fontWeight: 900, lineHeight: 1 }}>
           {first.total.toLocaleString("en-US")}
         </strong>
-        <span style={{ color: "#a99aba", fontSize: 20, lineHeight: 1 }}>
+        <span style={{ color: "#cdc0df", fontSize: 24, lineHeight: 1 }}>
           <NumberText preserveSpaces>{`Actions in ${periodLabel(first.period)}`}</NumberText>
         </span>
-        <strong style={{ color: colors[1], fontSize: compact ? 32 : 40, fontWeight: 900, lineHeight: 1 }}>
+        <strong style={{ color: colors[1], fontSize: compact ? 36 : 48, fontWeight: 900, lineHeight: 1 }}>
           {second.total.toLocaleString("en-US")}
         </strong>
       </div>
@@ -192,28 +192,16 @@ export function ComparisonOg({
           </div>
         );
       })}
-      <OgStats first={first} second={second} top={compact ? 454 : 530} height={compact ? 44 : 78} compact={compact} />
-      {first.overall && second.overall && (
-        <div style={{ display: "flex", position: "absolute", left: 0, top: 0, width: 1200, height }}>
-          <OverallOgHeading first={first} second={second} top={compact ? 502 : 623} compact={compact} />
-          <OgStats
-            first={first.overall}
-            second={second.overall}
-            top={compact ? 540 : 682}
-            height={compact ? 44 : 73}
-            compact={compact}
-          />
-        </div>
-      )}
+      <FeedStats first={first} second={second} top={compact ? 464 : 558} height={compact ? 88 : 166} />
       <div
         style={{
           display: "flex",
           position: "absolute",
           left: 64,
           right: 64,
-          bottom: compact ? 3 : 17,
+          bottom: compact ? 12 : 24,
           justifyContent: "space-between",
-          fontSize: compact ? 10 : 12,
+          fontSize: compact ? 17 : 19,
           color: "#857594",
         }}
       >

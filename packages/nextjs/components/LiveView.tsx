@@ -49,7 +49,8 @@ export function LiveView({
   const [draft, setDraft] = useState(initialUser);
   const [type, setType] = useState(initialType);
   const [direction, setDirection] = useState(initialDirection);
-  const [data, setData] = useState<LiveData | null>(null);
+  const [data, setData] = useState<Omit<LiveData, "totals"> | null>(null);
+  const [totals, setTotals] = useState<LiveData["totals"]>();
   const [events, setEvents] = useState<LiveEvent[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -104,6 +105,7 @@ export function LiveView({
     let drain: ReturnType<typeof setTimeout> | undefined;
     const controller = new AbortController();
     setData(null);
+    setTotals(undefined);
     setEvents([]);
     setLoading(true);
     setError("");
@@ -122,6 +124,21 @@ export function LiveView({
     const autoLatest = () => {
       if (liveRef.current && !document.hidden && atTop()) applyPending();
     };
+    let totalsVersion = 0;
+    async function loadMetrics(params: URLSearchParams) {
+      const version = ++totalsVersion;
+      try {
+        const response = await fetch("/api/live-view?part=metrics&" + params, {
+          cache: "no-store",
+          signal: AbortSignal.any([controller.signal, AbortSignal.timeout(20000)]),
+        });
+        if (!response.ok) return;
+        const result = await response.json();
+        if (active && totalsVersion === version && result.asOf) setTotals(result);
+      } catch {
+        /* The next full poll retries the metrics without blocking the feed. */
+      }
+    }
     async function load() {
       if (!active || inFlight || (initialized && (!liveRef.current || document.hidden))) return;
       inFlight = true;
@@ -132,6 +149,10 @@ export function LiveView({
         if (user) {
           params.set("user", user);
           params.set("direction", direction);
+        }
+        if (!initialized) {
+          void loadMetrics(params);
+          params.set("part", "feed");
         }
         if (head && !refresh) params.set("after", head);
         const response = await fetch(`/api/live-view?${params}`, {
@@ -146,6 +167,10 @@ export function LiveView({
         if (Date.now() - requestedAt > STALE_AFTER_MS) {
           drain = setTimeout(() => void load(), 0);
           return;
+        }
+        if (next.totals) {
+          totalsVersion++;
+          setTotals(next.totals);
         }
         setData(next);
         setError("");
@@ -356,9 +381,10 @@ export function LiveView({
           Live View<span>.</span>
         </h1>
       </header>
-      <AppNavigation active="live-view" />
+      <AppNavigation active="live-view" fids={data?.profile ? [data.profile.fid] : []} />
       <div className="live-controls">
         <time
+          role="timer"
           className="live-clock"
           dateTime={new Date(now).toISOString()}
           aria-label={`${clock.year} ${clock.month} ${clock.day} ${String(clock.hour).padStart(2, "0")}:${String(clock.minute).padStart(2, "0")}:${String(clock.second).padStart(2, "0")} UTC`}
@@ -446,23 +472,32 @@ export function LiveView({
         </label>
         {user && <p className="live-scope-note">User role affects events; daily metrics show actions by this user.</p>}
       </div>
-      {data && (
+      {!totals && (
+        <div className="live-stats pending-stats" role="status">
+          Updating daily totals…
+        </div>
+      )}
+      {totals && (
         <div
+          role="group"
           className="live-stats"
-          aria-label={data.profile ? `Today’s activity by ${name(data.profile)}` : "Today’s network activity"}
+          aria-label={data?.profile ? `Today’s activity by ${name(data.profile)}` : "Today’s network activity"}
         >
           {(Object.keys(liveMetricLabels) as (keyof LiveCounts)[]).map((key) => (
             <article className="live-stat" key={key} data-testid={`live-stat-${key}`}>
               <h2 title={key === "dau" ? "Unique FIDs with any captured action today" : undefined}>
                 {liveMetricLabels[key]}
               </h2>
-              <NumberFlow className="live-stat-value numeric-value" value={data.totals.today[key]} locales="en-US" />
+              <NumberFlow className="live-stat-value numeric-value" value={totals.today[key]} locales="en-US" />
               <p>
-                <span>Yesterday</span> <NumberFlow value={data.totals.yesterday[key]} locales="en-US" />
+                <span>Yesterday</span> <NumberFlow value={totals.yesterday[key]} locales="en-US" />
               </p>
             </article>
           ))}
         </div>
+      )}
+      {totals && (
+        <p className="live-coverage">Today through {totals.asOf.slice(11, 19)} UTC · Yesterday shows the full day</p>
       )}
       {loading && (
         <p className="notice" role="status">

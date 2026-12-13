@@ -1,6 +1,6 @@
 "use client";
 import { NumberText } from "./NumberText";
-import { useEffect, useRef, useState } from "react";
+import { useMemo, useEffect, useRef, useState } from "react";
 import { sdk } from "@farcaster/miniapp-sdk";
 import dynamic from "next/dynamic";
 import Link from "next/link";
@@ -18,6 +18,7 @@ import { shareCredit } from "~~/lib/share-credit";
 import { LOGO_PIXELS } from "~~/lib/brand";
 import { PURPLES } from "~~/lib/activity";
 import {
+  followerChanges,
   FOLLOWER_COLORS,
   followerDate,
   followerName,
@@ -43,6 +44,8 @@ export function FollowersExplorer({
 }) {
   const { fid, isMiniApp } = useMiniapp();
   const [data, setData] = useState(initialData);
+  const [growth, setGrowth] = useState(false);
+  const changes = useMemo(() => (data ? followerChanges(data) : null), [data]);
   const [input, setInput] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(initialError);
@@ -206,7 +209,14 @@ export function FollowersExplorer({
           Reading captured follower history…
         </p>
       )}
-      {!data && !busy && <BrandChart caption="Look up accounts to explore follower history." />}
+      {!data && !busy && (
+        <>
+          <BrandChart caption="Look up accounts to explore follower history." />
+          <button className="audit-action example" onClick={() => void load({ accounts: ["366713", "10956"] })}>
+            Try a two-account chart ↗
+          </button>
+        </>
+      )}
       {data && (
         <section
           className={`followers-card chart-card ${busy ? "is-loading" : ""}`}
@@ -230,51 +240,69 @@ export function FollowersExplorer({
             </div>
             <span className="captured-badge">Captured net actions</span>
           </div>
-          <div className="followers-legend" data-testid="followers-legend">
-            {data.series.map((series, index) => {
-              const account = series.profile.fid,
-                muted = hidden.includes(account);
-              return (
-                <div className={`follower-legend-item ${muted ? "is-muted" : ""}`} key={account}>
-                  <button
-                    type="button"
-                    className="follower-legend-toggle"
-                    aria-pressed={!muted}
-                    aria-label={`${muted ? "Show" : "Hide"} ${followerName(series)}`}
-                    data-testid={`follower-toggle-${account}`}
-                    onClick={() => setHidden(muted ? hidden.filter((id) => id !== account) : [...hidden, account])}
-                  >
-                    <i style={{ background: FOLLOWER_COLORS[index] }} />
-                    <span className="result-avatar" aria-hidden="true">
-                      {(series.profile.username || "fc").slice(0, 2)}
-                      <AvatarImage source={series.profile.pfp_url} size={28} />
-                    </span>
-                    <span className="follower-legend-name" style={{ color: FOLLOWER_COLORS[index] }}>
-                      <strong>{followerName(series)}</strong>
-                      <span>
-                        <NumberText>
-                          {series.followers === null
-                            ? "Current count unavailable"
-                            : `${series.followers.toLocaleString("en-US")} current captured followers`}
-                        </NumberText>
+          <details className="series-key" open>
+            <summary>Accounts · {data.series.length}</summary>
+            <div className="followers-legend" data-testid="followers-legend">
+              {data.series.map((series, index) => {
+                const account = series.profile.fid,
+                  muted = hidden.includes(account);
+                return (
+                  <div className={`follower-legend-item ${muted ? "is-muted" : ""}`} key={account}>
+                    <button
+                      type="button"
+                      className="follower-legend-toggle"
+                      aria-pressed={!muted}
+                      aria-label={`${muted ? "Show" : "Hide"} ${followerName(series)}`}
+                      data-testid={`follower-toggle-${account}`}
+                      onClick={() => setHidden(muted ? hidden.filter((id) => id !== account) : [...hidden, account])}
+                    >
+                      <i style={{ background: FOLLOWER_COLORS[index] }} />
+                      <span className="result-avatar" aria-hidden="true">
+                        {(series.profile.username || "fc").slice(0, 2)}
+                        <AvatarImage source={series.profile.pfp_url} size={28} />
                       </span>
-                    </span>
-                  </button>
-                  <button
-                    className="follower-remove"
-                    type="button"
-                    aria-label={`Remove ${followerName(series)}`}
-                    data-testid={`follower-remove-${account}`}
-                    disabled={busy}
-                    onClick={() => remove(account)}
-                  >
-                    ×
-                  </button>
-                </div>
-              );
-            })}
-          </div>
-          <FollowerPlot data={data} hidden={hidden} />
+                      <span className="follower-legend-name" style={{ color: FOLLOWER_COLORS[index] }}>
+                        <strong>{followerName(series)}</strong>
+                        <span>
+                          <NumberText>
+                            {series.followers === null
+                              ? "Current count unavailable"
+                              : `${series.followers.toLocaleString("en-US")} current captured followers`}
+                          </NumberText>
+                        </span>
+                      </span>
+                    </button>
+                    <button
+                      className="follower-remove"
+                      type="button"
+                      aria-label={`Remove ${followerName(series)}`}
+                      data-testid={`follower-remove-${account}`}
+                      disabled={busy}
+                      onClick={() => remove(account)}
+                    >
+                      ×
+                    </button>
+                  </div>
+                );
+              })}
+            </div>
+          </details>
+          {changes && (
+            <div className="plot-switch" role="group" aria-label="Follower scale">
+              <button type="button" aria-pressed={!growth} onClick={() => setGrowth(false)}>
+                Totals
+              </button>
+              <button type="button" aria-pressed={growth} onClick={() => setGrowth(true)}>
+                Change since {followerDate(followerTimestamp(changes.from!))}
+              </button>
+            </div>
+          )}
+          {growth && changes && (
+            <p className="followers-chart-note">
+              Change from each account’s last sample at or before the start. Shared charts and NFTs show totals.
+            </p>
+          )}
+          <FollowerPlot data={growth && changes ? changes : data} hidden={hidden} />
           <p className="followers-chart-note">
             Captured follows minus unfollows. The curve can differ from current follower counts.
           </p>

@@ -13,7 +13,7 @@ const makeEvent=(id,action='cast',actor=profile)=>({id,cursor:'1794742348:0x'+'a
   let calls=0, sequence=1, fail=false;
   const requests=[];
   await page.route('**/api/live-view?*',async route=>{
-   calls++;const u=new URL(route.request().url());requests.push(u);
+   const u=new URL(route.request().url());if(u.searchParams.get("part")==="metrics")return route.fulfill({json:{}});calls++;requests.push(u);
    if(fail) return route.fulfill({status:502,json:{error:'Test refresh unavailable'}});
    const user=u.searchParams.get('user');const type=u.searchParams.get('type');
    await route.fulfill({json:{events:[makeEvent(String(sequence),type==='all'?'cast':type)],headCursor:'1794742348:0x'+'a'.repeat(40),hasMore:false,profile:user?profile:null,date:new Date().toISOString().slice(0,10),now:new Date(Date.now()-(sequence>1?60000:0)).toISOString(),totals:{asOf:new Date().toISOString(),today:{casts:2204+sequence,replies:1263,recasts:366,likes:2761,mentions:505,dau:1783},yesterday:{casts:100,replies:30,recasts:10,likes:200,mentions:8,dau:60}},source:{checkedAt:new Date().toISOString(),catchingUp:false,coverage:'Captured history is incomplete.'}}});
@@ -21,10 +21,10 @@ const makeEvent=(id,action='cast',actor=profile)=>({id,cursor:'1794742348:0x'+'a
   await page.goto(origin+'/live-view');
   await expect(page.locator('.live-stat')).toHaveCount(6);
   await expect(page.locator('.live-stat h2')).toHaveText(['Casts','Replies','Recasts','Likes','Mentions','DAU']);
-  assert.match(await page.getByTestId('live-clock').getAttribute('aria-label'),/^2026 Nov \d+ \d{2}:\d{2}:\d{2} UTC$/);
+  assert.match(await page.getByTestId('live-clock').getAttribute('aria-label'),/^\d{4} [A-Z][a-z]{2} \d+ \d{2}:\d{2}:\d{2} UTC$/);
   assert.equal(await page.locator('.live-clock number-flow-react').count(),5);
   assert.equal(await page.locator('.live-stat number-flow-react').count(),12);
-  assert.ok(await page.locator('.live-stat p').first().evaluate(el=>Number(getComputedStyle(el).opacity)<1));
+  assert.ok(await page.locator('.live-stat p').first().evaluate(el=>Number(getComputedStyle(el).opacity)===1));
   await page.locator('.live-events li').first().waitFor();
   await expect(page.locator('.live-sentence').first()).toContainText('quote-recasted');
   await expect(page.locator('.live-quote').first()).toContainText('@dwr');
@@ -118,7 +118,7 @@ const makeEvent=(id,action='cast',actor=profile)=>({id,cursor:'1794742348:0x'+'a
    const numericOverflow=await page.locator('.live-stat').evaluateAll(cards=>cards.flatMap(card=>{const box=card.getBoundingClientRect(),style=getComputedStyle(card),left=box.left+parseFloat(style.paddingLeft)+1,right=box.right-parseFloat(style.paddingRight)-1;return Array.from(card.querySelectorAll('number-flow-react')).flatMap(flow=>{const parts=Array.from(flow.shadowRoot.querySelectorAll('.section')).map(part=>part.getBoundingClientRect()).filter(r=>r.width>0);if(!parts.length)throw Error('NumberFlow digits were not measured');return parts.filter(r=>r.left<left-1||r.right>right+1).map(r=>({left:r.left,right:r.right,available:[left,right]}));});}));
    assert.deepEqual(numericOverflow,[],`all today/yesterday digits fit their card at ${width}`);
    const boxes=await page.locator('.live-stat').evaluateAll(els=>els.map(el=>el.getBoundingClientRect().top));
-   assert.ok(boxes.every(top=>Math.abs(top-boxes[0])<1),`six metrics in one row at ${width}`);
+   assert.equal(new Set(boxes).size,width<=760?2:1,`responsive metrics at ${width}`);
    const bubbles=await page.locator('.live-events li').evaluateAll(els=>els.slice(0,2).map(el=>{const row=el.getBoundingClientRect(),b=el.querySelector('.live-event-main').getBoundingClientRect();return{left:b.left-row.left,right:row.right-b.right,width:b.width,rowWidth:row.width}}));
    assert.ok(bubbles.every(b=>Math.abs(b.left)<1),`all web/mobile bubbles remain left-aligned at ${width}`);
    const first=await page.locator('.live-events li').first().boundingBox();

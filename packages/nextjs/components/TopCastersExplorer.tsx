@@ -66,6 +66,7 @@ export function TopCastersExplorer({
     id: number;
   } | null>(null);
   const scrolledToMetric = useRef(false);
+  const hydratedKey = useRef(initialData ? JSON.stringify(initial) : "");
   const user = selectedUser === null ? (ready ? fid : undefined) : selectedUser || undefined;
   const current = { ...selection, user };
   const key = JSON.stringify(current);
@@ -102,12 +103,12 @@ export function TopCastersExplorer({
   }, []);
 
   useEffect(() => {
-    if (!data || !ready || !initial.metric || scrolledToMetric.current) return;
-    const card = document.getElementById(`caster-${initial.metric}`)?.closest(".caster-card");
+    if (!data || !ready || !current.metric || scrolledToMetric.current) return;
+    const card = document.getElementById(`caster-${current.metric}`)?.closest(".caster-card");
     if (!card) return;
     card.scrollIntoView({ block: "start" });
     scrolledToMetric.current = true;
-  }, [data, ready, initial.metric]);
+  }, [data, ready, current.metric]);
 
   async function apply(value: string) {
     lookupAbort.current?.abort();
@@ -148,6 +149,8 @@ export function TopCastersExplorer({
   }
 
   useEffect(() => {
+    if (!retry && key === hydratedKey.current) return;
+    hydratedKey.current = "";
     const parsed: CasterSelection = JSON.parse(key);
     const controller = new AbortController();
     void (async () => {
@@ -169,7 +172,14 @@ export function TopCastersExplorer({
   }, [key, retry]);
 
   function change(period: CasterPeriod) {
-    const next = { ...current, period, end: dateKey(new Date()) };
+    const metric = new URLSearchParams(window.location.search).get("metric");
+    scrolledToMetric.current = false;
+    const next = {
+      ...current,
+      period,
+      metric: metric && Object.hasOwn(casterMetrics, metric) ? (metric as CasterMetric) : current.metric,
+      end: dateKey(new Date()),
+    };
     setSelection(next);
     window.history.replaceState(null, "", casterPath(next));
   }
@@ -261,7 +271,7 @@ export function TopCastersExplorer({
           faralytics<span className="wordmark-dot">.</span>
         </Link>
       </header>
-      <AppNavigation active="top-casters" />
+      <AppNavigation active="top-casters" fids={profile ? [profile.fid] : []} />
       <section className="timeline-intro">
         <h1>
           Top casters<span>.</span>
@@ -299,6 +309,36 @@ export function TopCastersExplorer({
         </p>
       )}
       <div className="caster-controls">
+        <label className="interaction-filter">
+          <span>Jump to category</span>
+          <select
+            aria-label="Jump to category"
+            value=""
+            onChange={(e) => {
+              const card = document.getElementById("caster-" + e.target.value);
+              if (card) {
+                const params = new URLSearchParams(window.location.search);
+                params.set("metric", e.target.value);
+                params.delete("share");
+                params.delete("ts");
+                window.history.replaceState(null, "", "/top-casters?" + params);
+                card.tabIndex = -1;
+                card.focus({ preventScroll: true });
+                card.closest(".caster-card")?.scrollIntoView({ block: "start" });
+              }
+            }}
+            disabled={!data}
+          >
+            <option value="" disabled>
+              Choose a list
+            </option>
+            {data?.lists.map((l) => (
+              <option key={l.metric} value={l.metric}>
+                {casterMetrics[l.metric]}
+              </option>
+            ))}
+          </select>
+        </label>
         <label className="interaction-filter">
           <span>Timeframe · UTC</span>
           <select

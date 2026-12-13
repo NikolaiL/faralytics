@@ -17,7 +17,7 @@ const name = (profile: Profile) => (profile.username ? `@${profile.username}` : 
 const oneLine = (text: string) => text.replace(/\s+/g, " ").trim();
 
 export async function prepareLiveViewOg(snapshot: LiveSnapshot, height: number) {
-  const events = liveOgEvents(snapshot.events ?? [], height);
+  const events = liveOgEvents(snapshot.events ?? [], height).slice(0, height === 600 ? 3 : 5);
   const profiles = [
     ...new Map(
       events
@@ -80,7 +80,7 @@ export function LiveViewOg({
         </span>
       </div>
       <span style={{ height: 28, marginTop: 8, fontSize: 20, lineHeight: "28px", color: "#ac9bbb", flexShrink: 0 }}>
-        {snapshot.date} · metrics as of {snapshot.totals.asOf.slice(11, 19)} UTC
+        {snapshot.date} · today through {snapshot.totals.asOf.slice(11, 19)} UTC
         {snapshot.profile
           ? ` · ${name(snapshot.profile)}${snapshot.direction === "target" ? " · incoming events" : snapshot.direction === "both" ? " · both directions" : ""}`
           : ""}
@@ -105,7 +105,7 @@ export function LiveViewOg({
             }}
           >
             <span style={{ fontSize: 18, lineHeight: "22px", color: "#ac9bbb" }}>{liveMetricLabels[key]}</span>
-            <span style={{ fontSize: 34, lineHeight: "38px", fontWeight: 900, color: "#d6ff3f" }}>
+            <span style={{ fontSize: 36, lineHeight: "38px", fontWeight: 900, color: "#d6ff3f" }}>
               {snapshot.totals.today[key].toLocaleString("en-US")}
             </span>
             <span style={{ fontSize: 16, lineHeight: "22px", color: "#ac9bbb" }}>

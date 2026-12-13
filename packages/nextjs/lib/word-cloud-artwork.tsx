@@ -6,6 +6,7 @@ import { OgLogo } from "~~/components/OgLogo";
 import { cloudHeight, cloudWidth, cloudWordColor, cloudWordSize, packWords } from "~~/lib/word-cloud-layout";
 import { readGlobalWordCloud, readWordCloud } from "~~/lib/word-cloud-data";
 import {
+  globalWordCloudPeriods,
   wordCloudPeriods,
   wordCloudRange,
   type GlobalWordCloudSelection,
@@ -83,7 +84,8 @@ export const readWordCloudPng = unstable_cache(
 );
 
 const renderGlobalWordCloudPng = unstable_cache(
-  async (words: WordCloudData["words"]) => (await renderWordCloud(words, cloudHeight)).toString("base64"),
+  async (words: WordCloudData["words"], height = cloudHeight) =>
+    (await renderWordCloud(words, height)).toString("base64"),
   ["global-word-cloud-png-v2"],
   { revalidate: 3600 },
 );
@@ -101,60 +103,74 @@ export async function prepareWordCloudArtwork(fid: string, selection: WordCloudS
   const png = data.words.length
     ? await (compact ? readWordCloudPng(fid, selection, imageHeight) : readWordCloudPng(fid, selection))
     : null;
-  const generatedAt = new Date().toISOString().slice(0, 19).replace("T", " ");
-  return {
+  return { data, label, artwork: cloudCard(label, wordCloudPeriods[selection.period], data, png, height) };
+}
+export async function globalCloudCard(selection: GlobalWordCloudSelection, height: number) {
+  const data = await readGlobalWordCloud(selection);
+  const png = data.words.length
+    ? await (height === 600 ? renderGlobalWordCloudPng(data.words, 336) : renderGlobalWordCloudPng(data.words))
+    : null;
+  return cloudCard(
+    "Across Farcaster",
+    globalWordCloudPeriods.find(([key]) => key === selection.period)![1],
     data,
-    label,
-    artwork: (
+    png,
+    height,
+  );
+}
+function cloudCard(
+  label: string,
+  period: string,
+  data: (GlobalWordCloudSelection | WordCloudSelection) & { casts: number },
+  png: string | null,
+  height: number,
+) {
+  const compact = height === 600;
+  const imageHeight = compact ? 336 : cloudHeight;
+  const generatedAt = new Date().toISOString().slice(0, 19).replace("T", " ");
+  return (
+    <div
+      style={{
+        display: "flex",
+        flexDirection: "column",
+        width: "100%",
+        height: "100%",
+        background: "#0d0b12",
+        color: "#f4effa",
+        padding: compact ? "26px 48px" : "38px 48px",
+        fontFamily: "FaralyticsSans",
+      }}
+    >
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+        <OgLogo />
+        <div style={{ color: "#b596f2", fontSize: 29, fontWeight: 700 }}>{label}</div>
+      </div>
+      <div style={{ fontSize: compact ? 41 : 51, fontWeight: 900, marginTop: compact ? 14 : 24 }}>Most-used words</div>
+      <div style={{ fontSize: 22, color: "#aa9db9", marginTop: 4 }}>{`${period} · ${wordCloudRange(data)}`}</div>
       <div
         style={{
           display: "flex",
-          flexDirection: "column",
-          width: "100%",
-          height: "100%",
-          background: "#0d0b12",
-          color: "#f4effa",
-          padding: compact ? "26px 48px" : "38px 48px",
-          fontFamily: "FaralyticsSans",
+          flex: 1,
+          alignItems: "center",
+          justifyContent: "center",
+          marginTop: 16,
+          border: "2px solid #30263c",
+          borderRadius: 22,
+          background: "#14101c",
         }}
       >
-        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-          <OgLogo />
-          <div style={{ color: "#b596f2", fontSize: 29, fontWeight: 700 }}>{label}</div>
-        </div>
-        <div style={{ fontSize: compact ? 41 : 51, fontWeight: 900, marginTop: compact ? 14 : 24 }}>
-          Most-used words
-        </div>
-        <div style={{ fontSize: 22, color: "#aa9db9", marginTop: 4 }}>
-          {`${wordCloudPeriods[selection.period]} · ${wordCloudRange(selection)}`}
-        </div>
-        <div
-          style={{
-            display: "flex",
-            flex: 1,
-            alignItems: "center",
-            justifyContent: "center",
-            marginTop: 16,
-            border: "2px solid #30263c",
-            borderRadius: 22,
-            background: "#14101c",
-          }}
-        >
-          {png ? (
-            // ImageResponse accepts the embedded raster without the browser image pipeline.
-            // eslint-disable-next-line @next/next/no-img-element
-            <img src={`data:image/png;base64,${png}`} width={cloudWidth} height={imageHeight} alt="" />
-          ) : (
-            <div style={{ color: "#aa9db9", fontSize: 23 }}>No matching words in this period.</div>
-          )}
-        </div>
-        <div
-          style={{ display: "flex", justifyContent: "space-between", fontSize: 17, color: "#aa9db9", marginTop: 12 }}
-        >
-          <div>{`${data.casts.toLocaleString("en-US")} captured casts with text · older text may be missing`}</div>
-          <div>{`created with viniapp · ${generatedAt} UTC`}</div>
-        </div>
+        {png ? (
+          // ImageResponse accepts the embedded raster without the browser image pipeline.
+          // eslint-disable-next-line @next/next/no-img-element
+          <img src={`data:image/png;base64,${png}`} width={cloudWidth} height={imageHeight} alt="" />
+        ) : (
+          <div style={{ color: "#aa9db9", fontSize: 23 }}>No matching words in this period.</div>
+        )}
       </div>
-    ),
-  };
+      <div style={{ display: "flex", justifyContent: "space-between", fontSize: 17, color: "#aa9db9", marginTop: 12 }}>
+        <div>{`${data.casts.toLocaleString("en-US")} captured casts with text · older text may be missing`}</div>
+        <div>{`created with viniapp · ${generatedAt} UTC`}</div>
+      </div>
+    </div>
+  );
 }

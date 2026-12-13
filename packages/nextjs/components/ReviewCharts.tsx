@@ -24,7 +24,11 @@ const percent = (n: number) =>
 function Rank({ data, label }: { data: YearReview; label: string }) {
   const rank = data.ratings?.[label];
   return rank ? (
-    <span className="year-review-rating" aria-label={`Rank ${format(rank.rank)}`}>
+    <span
+      className="year-review-rating"
+      title="Rank among active Farcaster accounts in 2026"
+      aria-label={`Rank ${format(rank.rank)} among active Farcaster accounts in 2026`}
+    >
       {reviewRankLabel(rank)}
     </span>
   ) : null;
@@ -416,7 +420,7 @@ export function ReviewConnections({ data, stats }: { data: YearReview; stats: [s
           </dl>
         </div>
       ))}
-      <p>Each bar counts unique people. Someone can appear in both counts.</p>
+      <p>Unique people, scaled to your largest count. A person can appear in both directions.</p>
     </div>
   );
 }

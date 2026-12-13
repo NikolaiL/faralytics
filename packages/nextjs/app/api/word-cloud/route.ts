@@ -10,9 +10,12 @@ export const GET = withErrorReporting("/api/word-cloud", async (request) => {
     const params = request.nextUrl.searchParams;
     const user = params.get("user");
     if (!user) {
-      return Response.json(await readGlobalWordCloud(globalWordCloudSelection(params.get("period"))), {
-        headers: { "Cache-Control": "public, max-age=60, s-maxage=300, stale-while-revalidate=300" },
-      });
+      return Response.json(
+        await readGlobalWordCloud(globalWordCloudSelection(params.get("period"), params.get("at"))),
+        {
+          headers: { "Cache-Control": "public, max-age=60, s-maxage=300, stale-while-revalidate=300" },
+        },
+      );
     }
     const fid = await resolveAccount(user);
     const selection = wordCloudSelection(params.get("period"), params.get("at"));

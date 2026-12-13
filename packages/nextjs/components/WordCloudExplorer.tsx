@@ -37,15 +37,22 @@ const OnchainActions = dynamic(() => import("./OnchainActions"), { ssr: false })
 export function WordCloudExplorer({
   initialUser,
   initialSelection,
+  initialGlobalAt,
   initialGlobalPeriod,
 }: {
   initialUser: string;
   initialSelection: WordCloudSelection;
+  initialGlobalAt?: string;
   initialGlobalPeriod: GlobalWordCloudPeriod;
 }) {
   const { isMiniApp, fid } = useMiniapp();
   const [draft, setDraft] = useState(initialUser);
-  const [request, setRequest] = useState({ user: initialUser, ...initialSelection, globalPeriod: initialGlobalPeriod });
+  const [request, setRequest] = useState({
+    user: initialUser,
+    ...initialSelection,
+    globalAt: initialGlobalAt,
+    globalPeriod: initialGlobalPeriod,
+  });
   const [result, setResult] = useState<{
     request: typeof request;
     data?: WordCloudData | GlobalWordCloudData;
@@ -55,6 +62,7 @@ export function WordCloudExplorer({
   const [copyCount, setCopyCount] = useState(0);
   const [shareError, setShareError] = useState("");
   const [showTimeline, setShowTimeline] = useState(false);
+  const [drawn, setDrawn] = useState("");
   const [imageError, setImageError] = useState("");
   const current = result?.request === request ? result : undefined;
   const data = current?.data;
@@ -80,7 +88,7 @@ export function WordCloudExplorer({
       try {
         const url = request.user
           ? `/api${wordCloudPath(request.user, { period: request.period, at: request.at })}`
-          : `/api/word-cloud?period=${request.globalPeriod}`;
+          : `/api/word-cloud?period=${request.globalPeriod}&at=${request.globalAt ?? ""}`;
         const response = await fetch(url, {
           signal: AbortSignal.any([controller.signal, AbortSignal.timeout(request.user ? 15000 : 20000)]),
         });
@@ -102,7 +110,7 @@ export function WordCloudExplorer({
     if (user !== request.user || !user) resetLog();
     setDraft(user);
     setShowTimeline(false);
-    setRequest({ user, ...selection, globalPeriod: request.globalPeriod });
+    setRequest({ user, ...selection, globalAt: undefined, globalPeriod: request.globalPeriod });
     setShareError("");
     if (user) setMeaningful(true);
     window.history.replaceState(
@@ -113,15 +121,17 @@ export function WordCloudExplorer({
   }
 
   function selectGlobalPeriod(period: GlobalWordCloudPeriod) {
-    setRequest({ ...request, globalPeriod: period });
+    setRequest({ ...request, globalAt: undefined, globalPeriod: period });
     window.history.replaceState(null, "", `/word-cloud?period=${period}`);
   }
 
   async function share(target: ShareTarget) {
-    if (!data || !account) return;
+    if (!data) return;
     setShareError("");
     const url = new URL(
-      wordCloudPath(account.fid, { period: data.period, at: data.at }, String(Date.now())),
+      data.profile
+        ? wordCloudPath(data.profile.fid, { period: data.period, at: data.at }, String(Date.now()))
+        : `/word-cloud?period=${data.period}&at=${data.at}`,
       process.env.NEXT_PUBLIC_URL || window.location.origin,
     ).toString();
     if (target === "copy") {
@@ -133,11 +143,14 @@ export function WordCloudExplorer({
       }
       return;
     }
-    const name = account.username ? `@${account.username}` : `FID ${account.fid}`;
-    const subject =
-      isMiniApp && fid === account.fid ? "My most-used words on Farcaster" : `Most-used words for ${name}`;
+    const name = !account ? "Farcaster" : account.username ? `@${account.username}` : `FID ${account.fid}`;
+    const subject = !account
+      ? "Most-used words across Farcaster"
+      : isMiniApp && fid === account.fid
+        ? "My most-used words on Farcaster"
+        : `Most-used words for ${name}`;
     const text = formatShareText(
-      `${subject} · ${wordCloudPeriods[data.period]}.\n\nCheck yours!\n\n${shareCredit(target)}`,
+      `${subject} · ${data.profile ? wordCloudPeriods[data.period] : globalWordCloudPeriods.find(([p]) => p === data.period)?.[1]}.\n\nCheck yours!\n\n${shareCredit(target)}`,
       target,
     );
     if (target === "farcaster" && isMiniApp) {
@@ -177,7 +190,7 @@ export function WordCloudExplorer({
         <ShareActions
           placement="header"
           heading="a cloud worth sharing:"
-          disabled={!account || showTimeline}
+          disabled={!data || showTimeline}
           onShare={share}
         />
       </header>
@@ -211,23 +224,27 @@ export function WordCloudExplorer({
         <div className="timeline-toolbar">
           {request.user ? (
             <>
-              <label className="interaction-filter">
-                <span className="word-cloud-period-label">
-                  Period <small id="word-cloud-range">{wordCloudRange(request)}</small>
-                </span>
-                <select
-                  aria-label="Word cloud period"
-                  aria-describedby="word-cloud-range"
-                  value={request.period}
-                  onChange={(event) => apply(request.user, event.target.value as WordCloudPeriod, request.at)}
-                >
-                  {Object.entries(wordCloudPeriods).map(([period, label]) => (
-                    <option key={period} value={period}>
-                      {label}
-                    </option>
-                  ))}
-                </select>
-              </label>
+              {showTimeline ? (
+                <strong>All captured history · UTC</strong>
+              ) : (
+                <label className="interaction-filter">
+                  <span className="word-cloud-period-label">
+                    Period <small id="word-cloud-range">{wordCloudRange(request)}</small>
+                  </span>
+                  <select
+                    aria-label="Word cloud period"
+                    aria-describedby="word-cloud-range"
+                    value={request.period}
+                    onChange={(event) => apply(request.user, event.target.value as WordCloudPeriod, request.at)}
+                  >
+                    {Object.entries(wordCloudPeriods).map(([period, label]) => (
+                      <option key={period} value={period}>
+                        {label}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              )}
               <button
                 type="button"
                 className="word-cloud-time-toggle"
@@ -284,6 +301,11 @@ export function WordCloudExplorer({
           !showTimeline &&
           (data.words.length ? (
             <>
+              {drawn !== image && imageError !== image && (
+                <p role="status" className="pending-cloud">
+                  <span className="search-spinner" /> Drawing cloud… Word counts are ready.
+                </p>
+              )}
               {imageError === image ? (
                 <p className="timeline-empty" role="status">
                   Could not draw the cloud. Word counts are available below.
@@ -293,6 +315,7 @@ export function WordCloudExplorer({
                 <img
                   key={image}
                   className="word-cloud-image"
+                  onLoad={() => setDrawn(image)}
                   src={image}
                   width={cloudWidth}
                   height={cloudHeight}
@@ -325,7 +348,7 @@ export function WordCloudExplorer({
           </p>
         )}
       </section>
-      {data && account && !showTimeline && (
+      {data && !showTimeline && (
         <>
           <ShareActions placement="below" heading="a cloud worth sharing:" disabled={false} onShare={share} />
           <CopyToast count={copyCount} />
@@ -334,7 +357,7 @@ export function WordCloudExplorer({
               {shareError}
             </p>
           )}
-          {!!data.words.length && (
+          {account && !!data.words.length && (
             <OnchainActions
               snapshot={{
                 kind: "word-cloud",

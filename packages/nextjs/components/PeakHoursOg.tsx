@@ -28,7 +28,7 @@ export async function preparePeakOg(data: PeakData, selection: PeakSelection, he
       : ([
           ["Peak slot", weekdays[Math.floor(best / 24)].slice(0, 3) + " · " + hour(best % 24) + ":00", slots[best]],
           ["Busiest day", weekdays[peakDay], days[peakDay]],
-          ["Busiest hour", hour(peakHour) + ":00 UTC", hours[peakHour]],
+          ["Hour across all days", hour(peakHour) + ":00 UTC", hours[peakHour]],
         ] as const);
   const date = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" });
   const lime = "#d6ff3f",
@@ -94,7 +94,8 @@ export async function preparePeakOg(data: PeakData, selection: PeakSelection, he
         }}
       >
         <div style={{ display: "flex", fontSize: compact ? 38 : 48, fontWeight: 900, letterSpacing: -1 }}>
-          Peak Hours<span style={{ color: lime }}>.</span>
+          {best === null ? "Peak Hours" : weekdays[Math.floor(best / 24)] + " · "}
+          <span style={{ color: lime }}>{best === null ? "." : hour(best % 24) + ":00 UTC"}</span>
         </div>
         <div style={{ display: "flex", gap: 12, alignItems: "center", fontSize: 22, color: muted }}>
           {label}
@@ -113,7 +114,8 @@ export async function preparePeakOg(data: PeakData, selection: PeakSelection, he
           color: muted,
         }}
       >
-        {peakPeriodLabel(selection.period) +
+        {"Peak Hours  ·  " +
+          peakPeriodLabel(selection.period) +
           "   ·   " +
           date.formatRange(utcDate(data.start), utcDate(data.end)) +
           " UTC"}

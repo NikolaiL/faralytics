@@ -15,7 +15,7 @@ import {
 } from "~~/lib/followers";
 
 export default function FollowerPlot({ data, hidden }: { data: FollowerChartData; hidden: string[] }) {
-  const domain = followerDomain(data);
+  const domain = followerDomain({ ...data, series: data.series.filter((s) => !hidden.includes(s.profile.fid)) });
   const rows = useMemo(() => {
     const times = new Map<number, Record<string, number>>();
     data.series.forEach((series) =>
@@ -35,6 +35,7 @@ export default function FollowerPlot({ data, hidden }: { data: FollowerChartData
     );
   return (
     <div
+      role="group"
       className="follower-plot"
       data-testid="follower-plot"
       aria-label="Captured net follower actions over time. Use arrow keys to explore sampled points."

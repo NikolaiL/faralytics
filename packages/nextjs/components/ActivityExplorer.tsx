@@ -3,7 +3,7 @@ import { NumberText } from "./NumberText";
 import { sdk } from "@farcaster/miniapp-sdk";
 import Link from "next/link";
 import dynamic from "next/dynamic";
-import { useEffect, useRef, useState } from "react";
+import { useMemo, useEffect, useRef, useState } from "react";
 import { formatShareText, shareCredit } from "~~/lib/share-credit";
 import type { Activity, Day } from "~~/lib/activity";
 import {
@@ -25,6 +25,7 @@ import { BrandChart } from "./BrandChart";
 import { AvatarImage } from "./AvatarImage";
 import { ComparisonChart } from "./ComparisonChart";
 import { OverallActivity } from "./OverallActivity";
+import { CalendarViewport } from "./CalendarViewport";
 import { Heatmap } from "./Heatmap";
 import { useLookupLog } from "~~/hooks/useLookupLog";
 import { CopyToast } from "./CopyToast";
@@ -87,7 +88,17 @@ export function ActivityExplorer({
   const [hasMeaningfulInteraction, setHasMeaningfulInteraction] = useState(false);
   const [day, setDay] = useState<Day>();
   const controller = useRef<AbortController | null>(null);
-  const chart = useRef<HTMLDivElement>(null);
+  const scrollPosition = useRef({ key: "", ratio: 1 });
+  const calendarPosition = useMemo(
+    () => ({
+      get: (key: string, fallback: number) =>
+        scrollPosition.current.key === key ? scrollPosition.current.ratio : fallback,
+      set: (key: string, ratio: number) => {
+        scrollPosition.current = { key, ratio };
+      },
+    }),
+    [],
+  );
   const selfLoaded = useRef(false);
   const resetLogSession = useLookupLog(
     data && !busy && !compareBusy
@@ -175,9 +186,6 @@ export function ActivityExplorer({
     // Only a newly discovered host FID should trigger automatic lookup.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [fid, initialData, initialUser]);
-  useEffect(() => {
-    if (chart.current && data?.period === "365") chart.current.scrollLeft = chart.current.scrollWidth;
-  }, [data]);
 
   async function loadComparison(user: string) {
     if (!data || busy) return;
@@ -402,7 +410,14 @@ export function ActivityExplorer({
           )}
         </div>
       )}
-      {!data && !busy && !error && <BrandChart />}
+      {!data && !busy && !error && (
+        <>
+          <BrandChart />
+          <button className="audit-action example" onClick={() => void load("366713", "365")}>
+            Try an example · @nikolaii.eth ↗
+          </button>
+        </>
+      )}
       {(data || busy) && (
         <section className={`activity-section ${busy ? "is-loading" : ""}`} aria-busy={busy}>
           {!comparison && (
@@ -437,6 +452,7 @@ export function ActivityExplorer({
               {data && comparison ? (
                 <ComparisonChart
                   key={`${data.profile.fid}:${comparison.profile.fid}:${data.period}:${data.anchor}`}
+                  position={calendarPosition}
                   first={data}
                   second={comparison}
                   onActivate={() => setHasMeaningfulInteraction(true)}
@@ -454,14 +470,14 @@ export function ActivityExplorer({
                   </div>
                   {data ? (
                     <>
-                      <div className="chart-scroll" ref={chart} data-testid="activity-graph">
+                      <CalendarViewport data={data} position={calendarPosition}>
                         <Heatmap
                           days={data.days}
                           peak={data.peak}
                           onSelect={setDay}
                           onActivate={() => setHasMeaningfulInteraction(true)}
                         />
-                      </div>
+                      </CalendarViewport>
                       <div className="chart-caption">
                         <span className="day-detail" role="status" aria-live="polite">
                           <NumberText>

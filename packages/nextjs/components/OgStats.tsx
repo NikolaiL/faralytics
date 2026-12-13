@@ -176,3 +176,52 @@ export function OverallOgHeading({
     </div>
   );
 }
+
+export function FeedStats({
+  first,
+  second,
+  top,
+  height,
+}: {
+  first: Activity;
+  second?: Activity;
+  top: number;
+  height: number;
+}) {
+  const items = activityStatItems(first);
+  const other = second ? activityStatItems(second) : null;
+  return (
+    <div style={{ display: "flex", position: "absolute", top, left: 64, right: 64, height, gap: 16 }}>
+      {items.map((item, i) => (
+        <div
+          key={item.label}
+          style={{
+            display: "flex",
+            flex: 1,
+            flexDirection: "column",
+            justifyContent: "center",
+            alignItems: "center",
+            background: "#191320",
+            border: "1px solid #413252",
+            borderRadius: 16,
+            gap: height > 130 ? 12 : 5,
+          }}
+        >
+          <div
+            style={{
+              display: "flex",
+              alignItems: "center",
+              gap: 22,
+              fontSize: other ? (height > 120 ? 38 : 29) : height > 160 ? 64 : 52,
+              fontWeight: 900,
+            }}
+          >
+            <span style={{ color: other ? PURPLES[4] : "#f6efff" }}>{item.value.toLocaleString("en-US")}</span>
+            {other && <span style={{ color: BLUES[4] }}>{other[i].value.toLocaleString("en-US")}</span>}
+          </div>
+          <span style={{ fontSize: height > 120 ? 26 : 21, color: "#d9cce5" }}>{item.label}</span>
+        </div>
+      ))}
+    </div>
+  );
+}

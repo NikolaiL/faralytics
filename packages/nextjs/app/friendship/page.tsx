@@ -1,3 +1,4 @@
+import { generateMetadata as rankingsMetadata } from "../interactions/page";
 import type { Metadata } from "next";
 import { Friendship } from "~~/components/Friendship";
 
@@ -7,6 +8,8 @@ const description = "Explore captured Farcaster interactions between two account
 
 export async function generateMetadata({ searchParams }: PageProps): Promise<Metadata> {
   const { first, second, ts } = await searchParams;
+  if ((first && !second) || (!first && second))
+    return rankingsMetadata({ searchParams: Promise.resolve({ ...(await searchParams), user: first || second }) });
   if (typeof first !== "string" || typeof second !== "string" || !first || !second) return { title, description };
   const params = new URLSearchParams({ first, second });
   if (typeof ts === "string") params.set("ts", ts);
@@ -33,9 +36,11 @@ export async function generateMetadata({ searchParams }: PageProps): Promise<Met
 }
 
 export default async function FriendshipPage({ searchParams }: PageProps) {
-  const { first, second, ts } = await searchParams;
+  const { first, second, ts, period, metric } = await searchParams;
   return (
     <Friendship
+      initialPeriod={period}
+      initialMetric={metric}
       initialFirst={typeof first === "string" ? first.slice(0, 64) : ""}
       initialSecond={typeof second === "string" ? second.slice(0, 64) : ""}
       initialTs={typeof ts === "string" && /^\d{13}$/.test(ts) ? ts : ""}

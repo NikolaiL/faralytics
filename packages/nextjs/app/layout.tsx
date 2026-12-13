@@ -1,6 +1,8 @@
 import type { Metadata, Viewport } from "next";
+import { ToolProvider } from "~~/components/AppNavigation";
 import { MiniappProvider } from "~~/components/MiniappProvider";
 import "~~/styles/globals.css";
+import "~~/styles/usability.css";
 export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
@@ -16,7 +18,9 @@ export default function Layout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="en">
       <body>
-        <MiniappProvider>{children}</MiniappProvider>
+        <MiniappProvider>
+          <ToolProvider>{children}</ToolProvider>
+        </MiniappProvider>
       </body>
     </html>
   );

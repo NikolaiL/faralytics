@@ -949,3 +949,18 @@
 .recap-gallery button:enabled:hover{background:#49356b;color:var(--accent)}
 .recap-gallery p button{width:auto;padding:0 18px;background:#523779;border-radius:10px}
 .recap-gallery[data-controls=false] :is(.recap-gallery-close,.recap-gallery-controls){opacity:0;pointer-events:none}
+
+.year-review-panel[data-chapter=words] .review-body{margin-block:3cqh auto}
+.year-review-panel[data-chapter=words] .year-review-cloud canvas{width:min(100%,max(220px,calc(185cqh - 226px)))}
+.month-zoom{background:#181124;color:#f7f0ff;border:1px solid #9271be;border-radius:18px;width:min(94vw,500px);padding:16px;margin:auto;max-height:86dvh;overflow:auto}
+.month-zoom::backdrop{background:#0b0716c9}
+.month-zoom header{display:flex;align-items:center;justify-content:space-between;margin-bottom:14px}
+.month-zoom header button{font-size:24px;color:white;min-width:44px;height:44px;border:1px solid #59436c;border-radius:12px;background:#2f2240}
+.month-zoom>div{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px}
+.month-zoom>div span{font-size:11px;border-radius:6px;padding:6px 0;text-align:center}
+.month-zoom b{display:block;margin-top:4px;font-size:clamp(10px,3vw,15px);overflow-wrap:anywhere}
+.month-zoom p{margin:14px 0 0;color:#d6ff3f;font-size:14px}
+.review-channels .channel-rank-key{font-size:12px;margin:2px 0 6px}
+
+.rank-detail{margin:auto;inset:0;max-width:min(86vw,375px);padding:20px;border:1px solid #9678c2;border-radius:18px;background:#21172e;color:#f3edff;font-size:16px;line-height:1.45}
+.rank-detail::backdrop{background:#0b071692}

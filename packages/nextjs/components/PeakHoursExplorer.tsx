@@ -12,6 +12,8 @@ import { useLookupLog } from "~~/hooks/useLookupLog";
 import { PURPLES, utcDate } from "~~/lib/activity";
 import { LOGO_PIXELS } from "~~/lib/brand";
 import {
+  postingLeaders,
+  type PostingSlot,
   peakParams,
   peakShareText,
   peakYears,
@@ -38,6 +40,89 @@ const OnchainActions = dynamic(() => import("./OnchainActions"), { ssr: false })
 const number = (v: number) => v.toLocaleString("en-US", { maximumFractionDigits: 2 });
 const dates = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" });
 
+function PostResponses({ selection }: { selection: PeakSelection }) {
+  const [open, setOpen] = useState(false);
+  const [rows, setRows] = useState<PostingSlot[]>();
+  const [error, setError] = useState(false);
+  const query = peakParams(selection);
+  useEffect(() => {
+    if (!open || rows) return;
+    const controller = new AbortController();
+    setError(false);
+    void fetch("/api/peak-hours?view=responses&" + query, { signal: controller.signal })
+      .then(async (response) => {
+        if (!response.ok) throw new Error();
+        const result = await response.json();
+        if (!controller.signal.aborted) setRows(result);
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) setError(true);
+      });
+    return () => controller.abort();
+  }, [open, query, rows]);
+  const leaders = postingLeaders(rows ?? []);
+  const sufficient = leaders.some((r) => r.posts >= 3);
+  return (
+    <details className="posting-view" onToggle={(e) => setOpen(e.currentTarget.open)}>
+      <summary>When did your posts get the most responses?</summary>
+      <p>
+        Likes, replies and recasts from others in the first 24 hours per original post, grouped by posting time in UTC.
+        The final day is reserved for responses. Captured actions include reactions later removed.
+      </p>
+      {error ? (
+        <p role="alert">Could not load responses. Close and reopen to retry.</p>
+      ) : !rows ? (
+        <p role="status">
+          <span className="search-spinner" /> Counting responses…
+        </p>
+      ) : leaders.length === 0 ? (
+        <p>No eligible original posts in this period.</p>
+      ) : (
+        <>
+          <p>
+            {sufficient
+              ? "Highest averages for slots with at least three posts."
+              : "Too few posts to rank by response rate. Showing the most used slots."}
+          </p>
+          <table>
+            <thead>
+              <tr>
+                <th>Posted</th>
+                <th>Posts</th>
+                <th>Responses</th>
+                <th>Per post</th>
+              </tr>
+            </thead>
+            <tbody>
+              {leaders.map((r) => (
+                <tr key={r.dow * 24 + r.hour}>
+                  <th>
+                    {weekdays[r.dow - 1].slice(0, 3)} {hour(r.hour)}:00
+                  </th>
+                  <td>{number(r.posts)}</td>
+                  <td>{number(r.responses)}</td>
+                  <td>{number(r.responses / r.posts)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </>
+      )}
+    </details>
+  );
+}
+function LocalSlot({ slot }: { slot: number }) {
+  const [local, setLocal] = useState("");
+  useEffect(() => {
+    const day = new Date();
+    day.setUTCHours(slot % 24, 0, 0, 0);
+    day.setUTCDate(day.getUTCDate() - ((day.getUTCDay() + 6) % 7) + Math.floor(slot / 24));
+    setLocal(
+      day.toLocaleString("en-GB", { weekday: "short", hour: "2-digit", minute: "2-digit", timeZoneName: "short" }),
+    );
+  }, [slot]);
+  return local ? <span> · This week in your time zone: {local}</span> : null;
+}
 function PeakChart({ data, type }: { data: PeakData; type: PeakType }) {
   const { slots, days, hours, levels, total, best } = useMemo(
     () => peakSummary(data.counts, type),
@@ -69,6 +154,15 @@ function PeakChart({ data, type }: { data: PeakData; type: PeakType }) {
         <p className="peak-state">No matching activity in this period. Try a different action or a longer period.</p>
       ) : (
         <>
+          <div className="peak-answer">
+            <span>Highest activity slot · UTC</span>
+            <strong>
+              {weekdays[Math.floor(best / 24)]} · {interval(best % 24)}
+            </strong>
+            <span>
+              {number(slots[best])} total <LocalSlot slot={best} />
+            </span>
+          </div>
           <div
             className="peak-grid"
             role="group"
@@ -160,7 +254,7 @@ function PeakChart({ data, type }: { data: PeakData; type: PeakType }) {
           </div>
           <dl className="peak-stats">
             <div>
-              <dt>Peak slot</dt>
+              <dt>Peak slot · UTC</dt>
               <dd>
                 {weekdays[Math.floor(best / 24)].slice(0, 3)} · {hour(best % 24)}:00
               </dd>
@@ -172,7 +266,7 @@ function PeakChart({ data, type }: { data: PeakData; type: PeakType }) {
               <dd className="peak-detail">{number(days[bestDay])} total</dd>
             </div>
             <div>
-              <dt>Busiest hour</dt>
+              <dt>Hour across all days</dt>
               <dd>{hour(bestHour)}:00 UTC</dd>
               <dd className="peak-detail">{number(hours[bestHour])} total</dd>
             </div>
@@ -373,6 +467,7 @@ export function PeakHoursExplorer({ initial, anchored }: { initial: PeakSelectio
       ) : data ? (
         <>
           <PeakChart data={data} type={type} key={type} />
+          {profile && <PostResponses key={profile.fid + period + data.end} selection={selection} />}
           <p className="peak-note">
             Each cell shows the total for that hour across complete UTC days.{" "}
             {data.catchingUp && "Data is catching up. "}

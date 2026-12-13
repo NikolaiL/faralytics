@@ -242,7 +242,13 @@ export function WordCloudTimeMachine({ fid }: { fid: string }) {
     <div className="word-cloud-time-machine" id="word-cloud-time-machine">
       <div className="word-cloud-time-heading">
         <h2>Word Cloud Time Machine</h2>
-        <p>Playback groups new casts and replies. Scrub to any UTC day. Older text may be missing.</p>
+        {timeline && timeline.days > 0 && (
+          <p>
+            {date.format(timeline.firstDay * 1000)} –{" "}
+            {date.format((timeline.firstDay + (timeline.days - 1) * wordCloudDaySeconds) * 1000)} UTC
+          </p>
+        )}
+        <p>Scrub through casts and replies. Older text may be missing.</p>
       </div>
       {!timeline && !error && (
         <p role="status" className="timeline-empty">

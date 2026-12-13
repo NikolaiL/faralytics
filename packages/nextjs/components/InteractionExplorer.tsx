@@ -48,7 +48,11 @@ export function InteractionExplorer({
     if (!user || user !== request.user) resetLog();
     setRequest({ user });
     if (user) setMeaningful(true);
-    window.history.replaceState(null, "", user ? `/interactions?${new URLSearchParams({ user })}` : "/interactions");
+    window.history.replaceState(
+      null,
+      "",
+      user ? `/interactions?${new URLSearchParams({ user, ...selection })}` : "/interactions",
+    );
   }
 
   const resolved = !!data && draft === request.user;
@@ -68,7 +72,11 @@ export function InteractionExplorer({
       <section className="timeline-intro">
         <Link
           className="text-button timeline-kicker"
-          href={data ? `/friendship?first=${data.profile.fid}` : "/friendship"}
+          href={
+            data
+              ? `/friendship?first=${data.profile.fid}&period=${selection.period}&metric=${selection.metric}`
+              : "/friendship"
+          }
         >
           ← Friendship
         </Link>
@@ -103,7 +111,14 @@ export function InteractionExplorer({
           busy={busy}
           error={error}
           selection={selection}
-          onSelectionChange={setSelection}
+          onSelectionChange={(next) => {
+            setSelection(next);
+            window.history.replaceState(
+              null,
+              "",
+              "/interactions?" + new URLSearchParams({ user: request.user, ...next }),
+            );
+          }}
         />
       )}
       <footer>
@@ -294,6 +309,9 @@ function InteractionRankingPanel({
               </select>
             </label>
           </div>
+          {metric === "mutual" && (
+            <p className="mutual-key">Mutual counts the smaller of sent and received interactions.</p>
+          )}
           {data.rankings[period][metric].length ? (
             <ol className="interaction-ranking">
               {data.rankings[period][metric].map((row, index) => {

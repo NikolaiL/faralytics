@@ -151,3 +151,17 @@ export function peakShareText(data: PeakData, selection: PeakSelection, target: 
     target,
   );
 }
+
+export type PostingSlot = { dow: number; hour: number; posts: number; responses: number };
+export function postingLeaders(rows: PostingSlot[]) {
+  const ranked = rows.filter((row) => row.posts >= 3);
+  return (ranked.length ? ranked : [...rows])
+    .sort(
+      (a, b) =>
+        (ranked.length ? b.responses / b.posts - a.responses / a.posts : 0) ||
+        b.posts - a.posts ||
+        a.dow - b.dow ||
+        a.hour - b.hour,
+    )
+    .slice(0, 5);
+}

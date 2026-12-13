@@ -29,7 +29,15 @@ export function globalWordCloudSelection(
 ): GlobalWordCloudSelection {
   const hour = Math.floor(now / 3600) * 3600;
   const selected = period === "1h" || period === "24h" || period === "30" ? period : "7";
-  return { period: selected, at: at === String(hour - 3600) ? at : String(hour) };
+  const cutoff = Number(at);
+  const anchored =
+    selected === period &&
+    typeof at === "string" &&
+    /^\d{10}$/.test(at) &&
+    cutoff % 3600 === 0 &&
+    cutoff <= hour &&
+    cutoff >= farcasterEpoch + wordCloudPeriodSeconds(selected);
+  return { period: selected, at: anchored ? String(cutoff) : String(hour) };
 }
 
 export function wordCloudPeriodSeconds(period: Exclude<WordCloudPeriod, "all"> | GlobalWordCloudPeriod) {

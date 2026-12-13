@@ -3,7 +3,12 @@ import { InputError } from "~~/lib/activity";
 import { resolveAccount } from "~~/lib/data";
 import { OG_FONTS } from "~~/lib/og-fonts";
 import { globalWordCloudSelection, wordCloudSelection } from "~~/lib/word-cloud";
-import { prepareWordCloudArtwork, readGlobalWordCloudPng, readWordCloudPng } from "~~/lib/word-cloud-artwork";
+import {
+  globalCloudCard,
+  prepareWordCloudArtwork,
+  readGlobalWordCloudPng,
+  readWordCloudPng,
+} from "~~/lib/word-cloud-artwork";
 import { reportServerError, withErrorReporting } from "~~/utils/reportServerError";
 
 export const runtime = "nodejs";
@@ -21,6 +26,16 @@ export const GET = withErrorReporting<{ params: Promise<{ format: string }> }>(
         const image = await readGlobalWordCloudPng(globalWordCloudSelection(params.get("period"), params.get("at")));
         return new Response(Uint8Array.from(Buffer.from(image, "base64")), {
           headers: { "Content-Type": "image/png", "Cache-Control": "public, max-age=300, s-maxage=300" },
+        });
+      }
+      if (!user) {
+        const height = format === "x.png" ? 600 : 800;
+        const artwork = await globalCloudCard(globalWordCloudSelection(params.get("period"), params.get("at")), height);
+        return new ImageResponse(artwork, {
+          width: 1200,
+          height,
+          fonts: OG_FONTS,
+          headers: { "Cache-Control": "public, max-age=300, s-maxage=3600" },
         });
       }
       const fid = await resolveAccount(user || "");

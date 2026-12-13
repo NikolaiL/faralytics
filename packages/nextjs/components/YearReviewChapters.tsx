@@ -1,7 +1,7 @@
 import { YearReviewFireworks } from "~~/components/YearReviewFireworks";
 import { AvatarImage } from "~~/components/AvatarImage";
 import { NumberText } from "~~/components/NumberText";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { colorLevel } from "~~/lib/activity";
 import { monthNames, reviewCalendar, calendarLabels, type CalendarFilter } from "~~/lib/review-charts";
 import { activeDayPercent, reviewRankLabel, type ReviewResult, type YearReview } from "~~/lib/year-review";
@@ -11,6 +11,7 @@ const number = (n: number) => n.toLocaleString("en-US");
 const calendarColors = ["#dfdef6", "#bfa9ff", "#9771ef", "#6b3ecb", "#35117e"];
 
 export function ReviewCalendar({ data }: { data: ReviewResult }) {
+  const zoom = useRef<HTMLDialogElement>(null);
   const [filter, setFilter] = useState<CalendarFilter>("all");
   const [chosen, setChosen] = useState<number | null>(null);
   if (!data.activity.activeDays)
@@ -77,7 +78,10 @@ export function ReviewCalendar({ data }: { data: ReviewResult }) {
                 ? `, ${number(total)} ${unit(total)}, ${activeDays} of ${elapsedDays} days active`
                 : ", outside review")
             }
-            onClick={() => setChosen(index)}
+            onClick={() => {
+              setChosen(index);
+              zoom.current?.showModal();
+            }}
             onFocus={() => setChosen(index)}
             style={{ animationDelay: index * 55 + "ms" }}
           >
@@ -106,6 +110,47 @@ export function ReviewCalendar({ data }: { data: ReviewResult }) {
           </button>
         ))}
       </div>
+      <dialog
+        className="month-zoom"
+        ref={zoom}
+        aria-label="Selected month activity"
+        onClick={(e) => {
+          if (e.target === zoom.current) zoom.current.close();
+        }}
+      >
+        <header>
+          <strong>
+            {monthNames[selected]} · {label}
+          </strong>
+          <button type="button" aria-label="Close calendar" onClick={() => zoom.current?.close()}>
+            ×
+          </button>
+        </header>
+        <div>
+          {["Su", "Mo", "Tu", "We", "Th", "Fr", "Sa"].map((day) => (
+            <span key={day}>{day}</span>
+          ))}
+          {current.days.map(({ date, actions, future }, i) => {
+            const level = colorLevel(actions, peak);
+            return (
+              <span
+                key={date}
+                style={{
+                  gridColumn: i === 0 ? current.offset + 1 : undefined,
+                  background: future ? "transparent" : calendarColors[level],
+                  color: future ? "#9b91ac" : level > 2 ? "white" : "#180e33",
+                }}
+              >
+                {date.slice(8)}
+                <b>{future ? "–" : number(actions)}</b>
+              </span>
+            );
+          })}
+        </div>
+        <p>
+          {number(current.total)} {unit(current.total)} · UTC
+        </p>
+      </dialog>
       <div className="recap-month-detail" aria-live="polite" aria-atomic="true">
         <span>
           <b>
@@ -157,6 +202,7 @@ export function ReviewChannels({ channels, channelRanks }: Pick<YearReview, "cha
       {top.length ? (
         <div>
           <h3>Original posts by channel</h3>
+          <p className="channel-rank-key"># = your 2026 posting rank in each channel</p>
           <ol>
             {top.map(({ id, imageUrl, posts }) => (
               <li key={id}>

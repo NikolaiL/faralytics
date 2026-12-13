@@ -1,10 +1,9 @@
-import { NumberText } from "./NumberText";
 import { ogChartLayout } from "~~/lib/og-layout";
 import { OgLogo } from "~~/components/OgLogo";
 import { PURPLES } from "~~/lib/activity";
 import { BRAND_GRID, brandCellLevel } from "~~/lib/brand";
 
-export function DefaultOg({ height, generatedAt }: { height: number; generatedAt: string }) {
+export function DefaultOg({ height }: { height: number; generatedAt: string }) {
   const chartTop = height === 600 ? 260 : 350;
   const { left, width, height: chartHeight, step, cellSize } = ogChartLayout(BRAND_GRID[0].length);
   return (
@@ -80,14 +79,12 @@ export function DefaultOg({ height, generatedAt }: { height: number; generatedAt
           right: 64,
           bottom: 35,
           justifyContent: "space-between",
-          fontSize: 14,
-          color: "#857594",
+          fontSize: 21,
+          color: "#b7aaca",
         }}
       >
         <div style={{ display: "flex" }}>Farcaster activity, visualized</div>
-        <div style={{ display: "flex" }}>
-          <NumberText preserveSpaces>{`created with viniapp · ${generatedAt} UTC`}</NumberText>
-        </div>
+        <div style={{ display: "flex" }}>created with viniapp</div>
       </div>
     </div>
   );

@@ -1,23 +1,25 @@
 import { NumberText } from "./NumberText";
 import { ogChartLayout } from "~~/lib/og-layout";
 import { OgLogo } from "./OgLogo";
-import { OgStats, OverallOgHeading } from "./OgStats";
+import { FeedStats, OgStats, OverallOgHeading } from "./OgStats";
 import { colorLevel, grid, periodLabel, PURPLES, utcDate, type Activity } from "~~/lib/activity";
 export function ActivityOg({
   data,
   avatar,
   generatedAt,
+  social = false,
   height,
 }: {
   data: Activity;
   avatar: string | null;
   generatedAt: string;
+  social?: boolean;
   height: number;
 }) {
   const compact = height === 600;
   const { cells, columns } = grid(data.days);
   const layout = ogChartLayout(columns);
-  const chartTop = compact ? 170 : 208;
+  const chartTop = social ? (compact ? 204 : 285) : compact ? 170 : 208;
   const profileLabel = data.profile.username ? `@${data.profile.username}` : `FID ${data.profile.fid}`;
   const statsTop = chartTop + layout.height + 18;
   return (
@@ -78,16 +80,16 @@ export function ActivityOg({
         style={{
           display: "flex",
           position: "absolute",
-          top: compact ? 90 : 112,
+          top: social ? (compact ? 98 : 135) : compact ? 90 : 112,
           left: 64,
           alignItems: "center",
           gap: 14,
         }}
       >
-        <strong style={{ fontSize: compact ? 47 : 60, fontWeight: 900, lineHeight: 1 }}>
+        <strong style={{ fontSize: social ? (compact ? 70 : 98) : compact ? 47 : 60, fontWeight: 900, lineHeight: 1 }}>
           {data.total.toLocaleString("en-US")}
         </strong>
-        <div style={{ display: "flex", fontSize: 23, lineHeight: 1, color: "#a99aba" }}>
+        <div style={{ display: "flex", fontSize: social ? 32 : 23, lineHeight: 1, color: "#a99aba" }}>
           <NumberText preserveSpaces>{`actions in ${periodLabel(data.period)}`}</NumberText>
         </div>
       </div>
@@ -128,8 +130,12 @@ export function ActivityOg({
           />
         ))}
       </svg>
-      <OgStats first={data} top={statsTop} height={compact ? 90 : 150} compact={compact} />
-      {data.overall && (
+      {social ? (
+        <FeedStats first={data} top={statsTop + (compact ? 6 : 32)} height={compact ? 148 : 208} />
+      ) : (
+        <OgStats first={data} top={statsTop} height={compact ? 90 : 150} compact={compact} />
+      )}
+      {!social && data.overall && (
         <div style={{ display: "flex", position: "absolute", left: 0, top: 0, width: 1200, height }}>
           <OverallOgHeading first={data} top={compact ? 442 : 540} compact={compact} />
           <OgStats first={data.overall} top={compact ? 477 : 590} height={compact ? 90 : 150} compact={compact} />
@@ -144,7 +150,7 @@ export function ActivityOg({
           bottom: compact ? 13 : 30,
           justifyContent: "space-between",
           color: "#857594",
-          fontSize: 12,
+          fontSize: social ? 19 : 12,
         }}
       >
         <span>Captured activity · UTC</span>

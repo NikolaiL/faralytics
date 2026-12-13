@@ -106,3 +106,27 @@ export function followerTick(ts: number, start: number, end: number) {
         : ({ month: "short", year: "2-digit" } as const)),
   }).format(new Date(ts * 1000));
 }
+
+// Rebase only once every displayed series has observations. Do not borrow a future sample.
+export function followerChanges(data: FollowerChartData): FollowerChartData | null {
+  const starts = data.series.map(
+    (s) => s.points.find((p) => !s.firstFollow || p.ts >= followerTimestamp(s.firstFollow))?.ts,
+  );
+  const start = Math.max(...starts.map((t) => t ?? Infinity));
+  if (!Number.isFinite(start) || data.series.some((s) => !s.points.length || s.points[s.points.length - 1].ts <= start))
+    return null;
+  return {
+    ...data,
+    from: new Date(start * 1000).toISOString().slice(0, 19).replace("T", " "),
+    series: data.series.map((s) => {
+      const base = s.points.filter((p) => p.ts <= start).at(-1)!.value;
+      return {
+        ...s,
+        points: [
+          { ts: start, value: 0 },
+          ...s.points.filter((p) => p.ts > start).map((p) => ({ ...p, value: p.value - base })),
+        ],
+      };
+    }),
+  };
+}

@@ -13,10 +13,14 @@ test("word cloud shares preserve a valid UTC cutoff and default to 30 days", () 
     "/word-cloud?user=366713&period=365&at=1794101940&ts=1794102007000");
 });
 
-test("global word cloud pins the latest hourly snapshot and only accepts the prior hour for image loading", () => {
+test("global word cloud preserves shared UTC hours and rejects malformed cutoffs", () => {
   const now = Date.parse("2026-11-08T13:42:10Z") / 1000;
   const hour = Date.parse("2026-11-08T13:00:00Z") / 1000;
   const current = { period: "7", at: String(hour) };
+  const older=String(hour-86400*21);
+  assert.deepEqual(globalWordCloudSelection("30",older,now),{period:"30",at:older});
+  assert.deepEqual(globalWordCloudSelection("7",String(hour+3600),now),current);
+  assert.deepEqual(globalWordCloudSelection("7",String(hour-1),now),current);
   assert.deepEqual(globalWordCloudSelection(null, null, now), current);
   assert.deepEqual(globalWordCloudSelection("24h", String(hour - 3600), now), { period: "24h", at: String(hour - 3600) });
   assert.deepEqual(globalWordCloudSelection("365", String(hour - 7200), now), current);

@@ -10,6 +10,7 @@ import {
   peakCounts,
   peakRange,
   peakYears,
+  type PostingSlot,
   type PeakData,
   type PeakSelection,
   type PeakRow,
@@ -90,4 +91,45 @@ export async function loadPeakHours(selection: PeakSelection): Promise<PeakData>
     coverage: status.coverage,
     catchingUp: status.current_state_is_ready !== 1,
   };
+}
+
+// Keep each original cast in the denominator, including those with no responses.
+// The final day is for observation only. The feed tables count captured actions.
+const readPostingSlots = unstable_cache(
+  async (fid: string, start: string, end: string) => {
+    const rows = await query<{ dow: number; hour: number; posts: string; responses: string }>(
+      `
+WITH toDateTime({start:Date},'UTC') AS since, toDateTime({end:Date},'UTC')+INTERVAL 1 DAY AS until
+SELECT toDayOfWeek(posted,0,'UTC') AS dow,toHour(posted,'UTC') AS hour,count() AS posts,sum(responses) AS responses
+FROM
+(
+ SELECT p.post AS post,p.posted AS posted,countIf(r.stamp>=p.posted AND r.stamp<p.posted+INTERVAL 24 HOUR) AS responses
+ FROM (SELECT hash AS post,timestamp AS posted FROM snapchain.action_messages_by_fid FINAL
+ PREWHERE fid={fid:UInt64} WHERE action_type='cast' AND timestamp>=since AND timestamp<until-INTERVAL 24 HOUR) AS p
+ LEFT JOIN (SELECT if(action_type='reply',parent_hash,target_hash) AS target,timestamp AS stamp FROM snapchain.action_messages_by_fid FINAL
+ PREWHERE (fid,timestamp,hash) IN (SELECT fid,timestamp,hash FROM snapchain.received_actions FINAL PREWHERE recipient_fid={fid:UInt64} WHERE timestamp>=since AND timestamp<until AND action_type IN ('like','reply','recast') AND fid>0 AND fid!=recipient_fid)
+ ) AS r ON p.post=r.target
+ GROUP BY p.post,p.posted
+)
+GROUP BY dow,hour
+`,
+      { fid, start, end },
+      { timeoutMs: 18000 },
+    );
+    return rows.map(
+      ({ dow, hour, posts, responses }): PostingSlot => ({
+        dow,
+        hour,
+        posts: Number(posts),
+        responses: Number(responses),
+      }),
+    );
+  },
+  ["posting-slots-v1"],
+  { revalidate: 3600 },
+);
+export async function loadPostingSlots(selection: PeakSelection) {
+  const { start, end } = peakRange(selection.period, new Date(), selection.end);
+  const fid = await resolveAccount(selection.user || "");
+  return readPostingSlots(fid, start, end);
 }

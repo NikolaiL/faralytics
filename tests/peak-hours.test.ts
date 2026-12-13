@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  peakCounts,
+  postingLeaders,peakCounts,
   combinePeakCounts,
   peakSelection,
   peakParams,
@@ -152,4 +152,11 @@ test("share filters round-trip a UTC cutoff and X only tags the credit accounts"
   assert.match(x, /@NikolaiLeb with @viniapp_xyz/);
   assert.throws(() => peakSelection(new URLSearchParams("type=constructor")));
   assert.throws(() => peakSelection(new URLSearchParams("user=0")));
+});
+
+test("posting time ranks per post, with a low sample fallback",()=>{
+ const a={dow:1,hour:13,posts:3,responses:30},b={dow:2,hour:20,posts:8,responses:40},c={dow:3,hour:1,posts:1,responses:999};
+ assert.deepEqual(postingLeaders([c,b,a]),[a,b]);
+ assert.deepEqual(postingLeaders([c,{...a,posts:2}]),[{...a,posts:2},c]);
+ assert.deepEqual(postingLeaders([]),[]);
 });

@@ -40,6 +40,7 @@ export function FollowTimeline({
     target: initialTarget || (!initialActor && isMiniApp && fid ? fid : ""),
   };
   const selectionReady = ready || !!initialActor || !!initialTarget || chosenSelection !== null;
+  const [editing, setEditing] = useState(false);
   const [actorInput, setActorInput] = useState(initialActor);
   const [targetInput, setTargetInput] = useState(initialTarget);
   const [filters, setFilters] = useState<TimelinePage["filters"]>({ actor: null, target: null });
@@ -177,6 +178,7 @@ export function FollowTimeline({
           more = data.hasMore;
           setHasMore(more);
           setFilters(data.filters);
+          if (mode === "reset") setEditing(false);
           loadedSelection.current = selected;
           if (updateActor)
             setActorInput(data.filters.actor ? accountName(data.filters.actor).replace(/^FID /, "") : "");
@@ -426,7 +428,33 @@ export function FollowTimeline({
         </h1>
         <p>A follow. An unfollow. Every captured connection, in order.</p>
       </section>
-      <div className="timeline-filters">
+      {(filters.actor || filters.target) && (
+        <div className="timeline-chips">
+          {(["actor", "target"] as const).map((role) => {
+            const person = filters[role];
+            return (
+              <button
+                key={role}
+                className="audit-action"
+                type="button"
+                onClick={() => {
+                  setEditing(true);
+                  requestAnimationFrame(() => document.getElementById("timeline-" + role + "-input")?.focus());
+                }}
+              >
+                {role === "actor" ? "From" : "To"} ·{" "}
+                {person ? (person.username ? "@" + person.username : "FID " + person.fid) : "Anyone"} ✎
+              </button>
+            );
+          })}
+          {editing && (
+            <button className="text-button" onClick={() => setEditing(false)}>
+              Done
+            </button>
+          )}
+        </div>
+      )}
+      <div className="timeline-filters" data-compact={!!(filters.actor || filters.target) && !editing}>
         {(["actor", "target"] as const).map((role) => {
           const profile = filters[role];
           const value = role === "actor" ? actorInput : targetInput;

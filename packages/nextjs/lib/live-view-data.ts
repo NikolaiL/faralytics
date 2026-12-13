@@ -83,16 +83,29 @@ const readSource = unstable_cache(
   { revalidate: 10 },
 );
 
-export async function loadLiveView(selection: {
-  user?: string;
-  type: LiveType;
-  after?: string;
-  direction?: LiveDirection;
-}): Promise<LiveData> {
+type LiveFilter = { user?: string; type: LiveType; after?: string; direction?: LiveDirection };
+export async function loadLiveMetrics(selection: LiveFilter) {
+  const user = selection.user ? await resolveAccount(selection.user) : undefined;
+  return readTotals(user || "", dateKey(new Date()));
+}
+export async function loadLiveView(selection: LiveFilter): Promise<LiveData> {
   const user = selection.user ? await resolveAccount(selection.user) : undefined;
   const date = dateKey(new Date());
+  const [feed, totals] = await Promise.all([liveFeed(selection, user, date), readTotals(user || "", date)]);
+  return { ...feed, totals };
+}
+export async function loadLiveFeed(selection: LiveFilter) {
+  const user = selection.user ? await resolveAccount(selection.user) : undefined;
+  const date = dateKey(new Date());
+  return liveFeed(selection, user, date);
+}
+async function liveFeed(
+  selection: LiveFilter,
+  user: string | undefined,
+  date: string,
+): Promise<Omit<LiveData, "totals">> {
   const { sql, params } = liveEventsQuery(user, selection.type, selection.after, selection.direction);
-  const [raw, totals, source] = await Promise.all([
+  const [raw, source] = await Promise.all([
     query<{
       ts: number;
       hash: string;
@@ -104,7 +117,6 @@ export async function loadLiveView(selection: {
       parent_hash: string | null;
       target_hash: string | null;
     }>(sql, params, { timeoutMs: 12000 }),
-    readTotals(user || "", date),
     readSource(),
   ]);
   const candidates = [...new Map(raw.slice(0, 60).map((row) => [row.hash, row])).values()];
@@ -146,7 +158,7 @@ export async function loadLiveView(selection: {
   ];
   const quoteKeys = `[${quoteIds.map((quote) => `(${quote.fid},1,'${quote.hash.slice(2)}')`).join(",")}]`;
   const quoted = quoteIds.length
-    ? await query<{ actor: string; hash: string; text: string }>(
+    ? query<{ actor: string; hash: string; text: string }>(
         `SELECT toString(fid) AS actor,hash,substringUTF8(text,1,512) AS text FROM snapchain.messages FINAL
     PREWHERE (fid,type,hash) IN {quotes:Array(Tuple(UInt64,UInt16,String))}
     WHERE operation IN ('merge','prune') AND timestamp <= {asOf:UInt32} AND (fid,hash) NOT IN (
@@ -169,7 +181,7 @@ export async function loadLiveView(selection: {
         .filter((fid): fid is string => !!fid && fid !== "0"),
     ]),
   ];
-  const profiles = await loadProfiles(fids, 3000).catch(() => []);
+  const [profiles, quotes] = await Promise.all([loadProfiles(fids, 3000).catch(() => []), quoted]);
   const profile = (fid: string): Profile =>
     profiles.find((profile) => profile.fid === fid) ?? { fid, username: null, display_name: null };
   const events = page.map((row) => ({
@@ -196,13 +208,12 @@ export async function loadLiveView(selection: {
     quotes: row.quotes.map((quote) => ({
       author: profile(quote.fid),
       hash: quote.hash,
-      text: quoted.find((cast) => cast.actor === quote.fid && cast.hash === quote.hash.slice(2))?.text ?? null,
+      text: quotes.find((cast) => cast.actor === quote.fid && cast.hash === quote.hash.slice(2))?.text ?? null,
     })),
   }));
   if (selection.after) events.reverse();
   return {
     events,
-    totals,
     source,
     date,
     profile: user ? profile(user) : null,

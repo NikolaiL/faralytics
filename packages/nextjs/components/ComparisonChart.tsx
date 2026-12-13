@@ -14,13 +14,16 @@ import {
   type Day,
 } from "~~/lib/activity";
 import { AvatarImage } from "./AvatarImage";
+import { CalendarViewport, type CalendarPosition } from "./CalendarViewport";
 import { Heatmap } from "./Heatmap";
 
 export function ComparisonChart({
+  position,
   first,
   second,
   onActivate,
 }: {
+  position: CalendarPosition;
   first: Activity;
   second: Activity;
   onActivate: () => void;
@@ -52,7 +55,7 @@ export function ComparisonChart({
           {second.total.toLocaleString("en-US")}
         </strong>
       </div>
-      <div className="chart-scroll comparison-scroll" data-testid="activity-graph">
+      <CalendarViewport data={first} position={position} comparison>
         <div className="comparison-grids">
           {[first, second].map((data, index) => (
             <div
@@ -72,7 +75,7 @@ export function ComparisonChart({
             </div>
           ))}
         </div>
-      </div>
+      </CalendarViewport>
       <div className="chart-caption comparison-caption">
         <span role="status" className="day-detail">
           {selected ? (

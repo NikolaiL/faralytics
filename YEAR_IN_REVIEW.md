@@ -254,3 +254,7 @@ yarn vercel:deploy
 ```
 
 Run from this repo root; project root is `packages/nextjs`, production is `https://faralytics.vercel.app`. Do not deploy source with `vercel --prod`. Keep `packages/nextjs/.env.local` untouched; Vercel settings and ignored `.vercel/` hold production configuration. Verify the domain manifest, cookie-free page and API access, generic and personalized embed launch URLs, both PNG sizes and legacy signed artwork dates after release.
+
+## December 13 usability update
+
+The recap stays unlisted. Tapping a month opens a larger daily calendar for the selected action, with future days disabled. Metric ranks explain their cohort on tap, channel ranks are labeled and connection bars describe their common scale. The Words title stays near the top. The final action identifies the square NFT, distinct from the Farcaster and X preview formats. Shared mobile navigation now has a More menu. Keep the payment action row visible on short screens and verify keyboard focus restoration when closing the dialog.

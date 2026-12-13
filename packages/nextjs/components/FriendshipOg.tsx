@@ -24,11 +24,11 @@ export function FriendshipOg({
     const name = profile.username ? `@${profile.username}` : `FID ${profile.fid}`;
     return name.length > 27 ? name.slice(0, 26) + "…" : name;
   });
-  const events = data.events.slice(0, 10);
+  const events = data.events.slice(0, compact ? 6 : 10);
   const timelineHeight = compact ? 299 : 499;
   const firstTs = events[0]?.ts ?? 0;
   const duration = firstTs - (events.at(-1)?.ts ?? firstTs);
-  const bubbleHeight = compact && events.length > 6 ? 26 : 40;
+  const bubbleHeight = 44;
   const top = bubbleHeight / 2 + 2;
   const span = timelineHeight - top * 2;
   const dotY = (timestamp: number) => (duration ? top + ((firstTs - timestamp) / duration) * span : timelineHeight / 2);
@@ -189,10 +189,10 @@ export function FriendshipOg({
                   background: actor === 0 ? "#21172e" : "#142333",
                 }}
               >
-                <span style={{ color: colors[actor], fontSize: bubbleHeight === 26 ? 16 : 18, fontWeight: 700 }}>
+                <span style={{ color: colors[actor], fontSize: 23, fontWeight: 700 }}>
                   {friendshipLabels[event.action]}
                 </span>
-                <span style={{ color: "#b5a7c5", fontSize: bubbleHeight === 26 ? 14 : 15 }}>
+                <span style={{ color: "#b5a7c5", fontSize: 19 }}>
                   {relativeEventTime(new Date(event.ts * 1000).toISOString(), ts)}
                 </span>
               </div>
@@ -233,7 +233,9 @@ export function FriendshipOg({
               }}
             >
               <span style={{ fontSize: 16, color: "#b5a7c5" }}>{label}</span>
-              <span style={{ fontSize: 30, fontWeight: 900 }}>{(first + second).toLocaleString("en-US")}</span>
+              <span style={{ fontSize: period === "all" ? 36 : 30, fontWeight: 900 }}>
+                {(first + second).toLocaleString("en-US")}
+              </span>
               <div style={{ display: "flex", gap: 7, fontSize: 16, fontWeight: 900 }}>
                 <span style={{ color: colors[0] }}>{first.toLocaleString("en-US")}</span>
                 <span style={{ color: "#9586a6" }}>+</span>

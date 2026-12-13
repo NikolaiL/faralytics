@@ -20,12 +20,12 @@ export const GET = withErrorReporting<{ params: Promise<{ format: string }> }>(
       const fid = await resolveAccount(params.get("user") || "");
       const { period, metric } = interactionSelection(params.get("period"), params.get("metric"));
       const height = format === "x.png" ? 600 : 800;
-      const { artwork } = await prepareRankingArtwork(fid, period, metric, height);
+      const { artwork, timing } = await prepareRankingArtwork(fid, period, metric, height);
       return new ImageResponse(artwork, {
         width: 1200,
         height,
         fonts: OG_FONTS,
-        headers: { "Cache-Control": "public, max-age=300, s-maxage=300" },
+        headers: { "Server-Timing": timing, "Cache-Control": "public, max-age=300, s-maxage=300" },
       });
     } catch (error) {
       if (error instanceof InputError) return Response.json({ error: error.message }, { status: error.status });

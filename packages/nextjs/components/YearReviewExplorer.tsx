@@ -443,7 +443,16 @@ export function YearReviewExplorer({
               if (Math.abs(dx) > 60 && Math.abs(dx) > 2 * Math.abs(dy)) goToChapter(page + (dx < 0 ? 1 : -1));
             }}
           >
-            <div className="review-body">
+            <div
+              className="review-body"
+              onClick={(event) => {
+                const badge = (event.target as HTMLElement).closest(".year-review-rating,.review-inline-rank");
+                if (badge && !badge.closest("a")) document.getElementById("rank-detail")?.showPopover();
+              }}
+            >
+              <div popover="auto" id="rank-detail" className="rank-detail">
+                Ranks compare the same metric among accounts active on Farcaster in 2026. Lower ranks are better.
+              </div>
               <h2 id="year-review-section" ref={chapterHeading} tabIndex={-1}>
                 {chapterTitles[page]}
                 {section && <ReviewMotif kind={section.kind} />}

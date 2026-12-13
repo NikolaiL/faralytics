@@ -13,7 +13,9 @@ export async function prepareRankingArtwork(
   height: number,
 ) {
   const compact = height === 600;
+  const startTime = performance.now();
   const data = await readInteractionRanking(fid);
+  const ranked = performance.now();
   const rows = data.rankings[period][metric].slice(0, 10);
   const profiles = rows.map((row) => data.profiles.find((profile) => profile.fid === row.fid));
   const avatars = await Promise.all(
@@ -22,6 +24,7 @@ export async function prepareRankingArtwork(
       return bytes ? `data:image/png;base64,${bytes.toString("base64")}` : null;
     }),
   );
+  const elapsed = performance.now() - ranked;
   const label = friendshipPeriods.find(([key]) => key === period)?.[1];
   const name = (username: string | null | undefined, id: string) =>
     username ? `@${username.length > 26 ? username.slice(0, 25) + "…" : username}` : `FID ${id}`;
@@ -70,7 +73,9 @@ export async function prepareRankingArtwork(
           margin: compact ? "10px 0" : "20px 0",
         }}
       >
-        <span style={{ fontSize: 32, fontWeight: 700 }}>Top interactions</span>
+        <span style={{ fontSize: 32, fontWeight: 700 }}>
+          {metric === "mutual" ? "Top mutual interactions" : "Top interactions"}
+        </span>
         <span
           style={{ color: "#cbb7e7", fontSize: 19 }}
         >{`${label} · Ranked by ${interactionMetrics[metric].toLowerCase()}`}</span>
@@ -149,5 +154,11 @@ export async function prepareRankingArtwork(
       </div>
     </div>
   );
-  return { artwork, profile: data.profile, rows, label };
+  return {
+    artwork,
+    profile: data.profile,
+    rows,
+    label,
+    timing: `ranking;dur=${Math.round(ranked - startTime)}, avatars;dur=${Math.round(elapsed)}`,
+  };
 }
