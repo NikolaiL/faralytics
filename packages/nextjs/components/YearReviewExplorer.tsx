@@ -502,8 +502,7 @@ export function YearReviewExplorer({
               </aside>
             )}
             {best &&
-              (isFinale ||
-                (contextLabel && !contextRank) ||
+              ((contextLabel && !contextRank) ||
                 (section?.kind === "channels" && !Object.keys(data.channelRanks ?? {}).length) ||
                 (section?.kind === "connections" && !section.stats.some(([label]) => data.ratings?.[label]))) && (
                 <p className="review-best">

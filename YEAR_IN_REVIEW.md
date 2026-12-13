@@ -1,6 +1,6 @@
 # Year in Review
 
-Implementation reference, updated December 12, 2026. This documents the Year in Review feature and the shared work it depends on; it is not a release announcement. Code remains the authority when changing behavior.
+Implementation reference, updated December 13, 2026. This documents the Year in Review feature and the shared work it depends on. Code remains the authority when changing behavior.
 
 See the [visual plan and research](YEAR_IN_REVIEW_VISUAL_PLAN.md) for the design decisions behind the seven chapters and three artwork formats.
 
@@ -26,7 +26,7 @@ The review has six content chapters and a finale.
 | Your channels | Show only posts in recognized channels, with the total, channel count, five most used channels and posts in other channels. Keep main-feed and unmatched counts internal. |
 | Your words | Word cloud with up to 40 words. |
 | The Magnificent Seven | Up to seven peers ranked by `min(sent, received)`. Shows portraits, usernames, both directions and the mutual score. |
-| Your 2026, captured. | Strongest available positive result, Farcaster, X and NFT previews, sharing and, when enabled, mint and coffee controls. “Here’s to 2027!” closes the recap. |
+| Your 2026, captured. | Farcaster, X and NFT previews, sharing and, when enabled, mint and coffee controls. “Here’s to 2027!” closes the recap. |
 
 Previous and Next stay above the content. A progress strip and a page counter or numbered buttons track position. Keyboard arrows navigate outside editable controls. Changes focus the new heading. Changing accounts resets the chapter and cancels obsolete requests. Content chapters offer quick sharing and a View recap shortcut.
 
@@ -79,7 +79,7 @@ All seven chapters and all three artwork formats use the same server-side review
 - For a position `r`, display `100 × r / N` as Top percentage, and fill the bar by `100 × (N − r) / max(N − 1, 1)`. The denominator `N` is the number of distinct accounts with any outgoing activity during the review period. Read the daily table in [004_year_review_ratings.sql](db/clickhouse/004_year_review_ratings.sql), supplemented by days beyond its last snapshot from `snapchain.action_messages FINAL`. This covers the daily 02:00 UTC refresh gap. The old eight-score and histogram snapshots have different response definitions and are no longer used by the recap.
 - Active days and distinct responders use frequency tables cached per cutoff for one hour. Equal scores share the first position and the Top percentage includes all ties. Count unique responding FIDs over the full period. Summing daily distinct counts would double-count people.
 - Each top channel shows the subject’s position among authors posting original casts in that channel. The query matches directory URLs by SHA-256 digest and checks the channel score before showing the position. No network-wide percentile is attached to channel ranks.
-- The finale highlights the best available positive score among the first two chapters. The best rank also provides context when a later chapter lacks its own eligible score.
+- The best rank from the first two chapters provides context when a later content chapter lacks its own eligible score. The finale omits this line.
 
 ## Mention pipeline and materialized-view decisions
 
@@ -128,6 +128,8 @@ The Farcaster desktop composer decodes the text parameter a second time. In `yea
 ## Recap artwork and minting
 
 The finale offers three labeled previews. The two social images come from `prepareYearReviewOg`. The NFT artwork comes from `prepareYearReviewSquare`. All use the same profile, daily cutoff, matched ratings and visual seed.
+
+All three previews show a centered spinner above “Generating recap image…” until the image loads or a retry prompt appears. The spinner stays still when reduced motion is enabled.
 
 - Farcaster (1200×800) and X (1200×600) highlight original casts, replies sent and likes received. Each matching snapshot adds a rank and Top percentage below the figure. Both include the word cloud and peer portraits where available. Farcaster also shows the most engaged post and its UTC publication time.
 - The square NFT (1200×1200) includes the Activity heatmap with future dates masked, the active-day percentage and rank, eight ranked metrics, four ranked follow figures, channel highlights, words, top post and peer portraits when available. Other tools retain their existing formats.

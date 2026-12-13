@@ -142,6 +142,8 @@
 .year-review-artwork[data-format=square]{aspect-ratio:1}
 .year-review-artwork img{display:block;width:100%;height:auto}
 .year-review-artwork p{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;gap:10px;margin:0;padding:12px;text-align:center}
+.year-review-artwork p[role=status]{flex-direction:column}
+.year-review-artwork .search-spinner{flex:none;width:28px;height:28px;border-width:3px;border-top-color:var(--accent)}
 .year-review-actions .share-buttons{width:100%}
 .year-review-actions .share-buttons button{flex:auto;padding-inline:5px}
 .year-review-actions .onchain-actions{grid-template-columns:1fr}

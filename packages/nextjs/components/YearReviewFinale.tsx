@@ -84,7 +84,12 @@ export function YearReviewFinale({
               Preview unavailable. <button onClick={() => select(format)}>Retry</button>
             </p>
           ) : (
-            !loaded && <p role="status">Generating recap image…</p>
+            !loaded && (
+              <p role="status">
+                <span className="search-spinner" aria-hidden="true" />
+                <span>Generating recap image…</span>
+              </p>
+            )
           )}
           {src && (
             // eslint-disable-next-line @next/next/no-img-element
