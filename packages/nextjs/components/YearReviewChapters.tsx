@@ -1,26 +1,38 @@
 import { YearReviewFireworks } from "~~/components/YearReviewFireworks";
+import { calendarColors } from "~~/lib/review-theme";
 import { AvatarImage } from "~~/components/AvatarImage";
 import { NumberText } from "~~/components/NumberText";
-import { useRef, useState } from "react";
+import type { CalendarSelection } from "~~/lib/review-selection";
+import { useRef } from "react";
 import { colorLevel } from "~~/lib/activity";
 import { monthNames, reviewCalendar, calendarLabels, type CalendarFilter } from "~~/lib/review-charts";
 import { activeDayPercent, reviewRankLabel, type ReviewResult, type YearReview } from "~~/lib/year-review";
 
 const number = (n: number) => n.toLocaleString("en-US");
 
-const calendarColors = ["#dfdef6", "#bfa9ff", "#9771ef", "#6b3ecb", "#35117e"];
-
-export function ReviewCalendar({ data }: { data: ReviewResult }) {
+export function ReviewCalendar({
+  data,
+  selection,
+  onExport,
+  previewOnly,
+  change,
+}: {
+  data: ReviewResult;
+  selection: CalendarSelection;
+  onExport: () => void;
+  previewOnly: boolean;
+  change: (s: CalendarSelection) => void;
+}) {
   const zoom = useRef<HTMLDialogElement>(null);
-  const [filter, setFilter] = useState<CalendarFilter>("all");
-  const [chosen, setChosen] = useState<number | null>(null);
+  const { filter, chosen } = selection;
+  const setChosen = (index: number | null) => change({ filter, chosen: index });
   if (!data.activity.activeDays)
     return <p className="timeline-empty">No activity recorded for this account in 2026.</p>;
   const { months, busiest, peak, activeDays, longestStreak, total: yearTotal } = reviewCalendar(data, filter);
   const [label, singular, plural] = calendarLabels[filter];
   const unit = (value: number) => (value === 1 ? singular : plural);
   const filters = (Object.keys(calendarLabels) as CalendarFilter[]).filter(
-    (key) => key === "all" || data.dailyByType?.[key].some(Boolean),
+    (key) => key === "all" || key === filter || data.dailyByType?.[key].some(Boolean),
   );
   const selected = chosen ?? busiest;
   const current = months[selected];
@@ -46,7 +58,7 @@ export function ReviewCalendar({ data }: { data: ReviewResult }) {
           <select
             aria-label="Calendar action type"
             value={filter}
-            onChange={(event) => setFilter(event.target.value as CalendarFilter)}
+            onChange={(event) => change({ filter: event.target.value as CalendarFilter, chosen })}
           >
             {filters.map((key) => (
               <option key={key} value={key}>
@@ -82,7 +94,6 @@ export function ReviewCalendar({ data }: { data: ReviewResult }) {
               setChosen(index);
               zoom.current?.showModal();
             }}
-            onFocus={() => setChosen(index)}
             style={{ animationDelay: index * 55 + "ms" }}
           >
             <span>
@@ -150,8 +161,23 @@ export function ReviewCalendar({ data }: { data: ReviewResult }) {
         <p>
           {number(current.total)} {unit(current.total)} · UTC
         </p>
+        <button
+          className="export-month"
+          type="button"
+          onClick={() => {
+            zoom.current?.close();
+            onExport();
+          }}
+        >
+          {previewOnly ? "Share" : "Share & mint"} {monthNames[selected]}
+        </button>
       </dialog>
       <div className="recap-month-detail" aria-live="polite" aria-atomic="true">
+        {chosen !== null && (
+          <button className="reset-month" aria-label="Show full year" type="button" onClick={() => setChosen(null)}>
+            Full year ×
+          </button>
+        )}
         <span>
           <b>
             {monthNames[selected]}
@@ -185,8 +211,13 @@ export function ReviewCalendar({ data }: { data: ReviewResult }) {
   );
 }
 
-export function ReviewChannels({ channels, channelRanks }: Pick<YearReview, "channels" | "channelRanks">) {
-  if (!channels) return <p className="timeline-empty">Channel data is temporarily unavailable.</p>;
+export function ReviewChannels({
+  channels,
+  channelRanks,
+}: {
+  channels: NonNullable<YearReview["channels"]>;
+  channelRanks: YearReview["channelRanks"];
+}) {
   const { count, posts, top, main, unknown, other } = channels;
   if (!posts && !main && !unknown) return <p className="timeline-empty">No original posts recorded in 2026.</p>;
   return (
@@ -202,7 +233,7 @@ export function ReviewChannels({ channels, channelRanks }: Pick<YearReview, "cha
       {top.length ? (
         <div>
           <h3>Original posts by channel</h3>
-          <p className="channel-rank-key"># = your 2026 posting rank in each channel</p>
+          <p className="channel-rank-key"># = my 2026 posting rank in each channel</p>
           <ol>
             {top.map(({ id, imageUrl, posts }) => (
               <li key={id}>

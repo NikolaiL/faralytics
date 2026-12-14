@@ -1,9 +1,12 @@
 import "server-only";
+import { unstable_cache } from "next/cache";
+import { gzipSync, gunzipSync } from "node:zlib";
+import { reportServerError } from "~~/utils/reportServerError";
 import { trustedAvatarUrl } from "~~/lib/avatar-url";
 import type { Channel } from "~~/lib/year-review-channels";
 
-// The directory exceeds Next's per-entry fetch cache limit. Keep only the fields we use,
-// sharing one in-flight download and a one-day index per warm server instance.
+// Share a compact, validated directory across instances. The raw response is
+// too large for the fetch cache. Keep a decoded index for local reuse.
 let directory: { expires: number; index: Map<string, Channel> } | undefined;
 let loading: Promise<Map<string, Channel>> | undefined;
 
@@ -11,7 +14,7 @@ async function downloadDirectory() {
   const response = await fetch("https://api.farcaster.xyz/v2/all-channels", {
     cache: "no-store",
     redirect: "error",
-    signal: AbortSignal.timeout(6000),
+    signal: AbortSignal.timeout(9500),
   });
   if (!response.ok || !response.body) throw new Error("Channel directory unavailable.");
   const reader = response.body.getReader();
@@ -44,13 +47,32 @@ async function downloadDirectory() {
       });
     }
   if (!index.size) throw new Error("Channel directory empty.");
-  directory = { expires: Date.now() + 86_400_000, index };
-  return index;
+  return gzipSync(JSON.stringify([...index])).toString("base64");
+}
+
+const readDirectory = unstable_cache(downloadDirectory, ["year-review-directory-v1"], { revalidate: 86400 });
+
+async function refreshDirectory() {
+  try {
+    const packed = await readDirectory();
+    const entries: [string, Channel][] = JSON.parse(
+      gunzipSync(Buffer.from(packed, "base64"), { maxOutputLength: 16_000_000 }).toString("utf8"),
+    );
+    const index = new Map(entries);
+    // Check for a refreshed shared entry without downloading the upstream feed again.
+    directory = { expires: Date.now() + 900_000, index };
+    return index;
+  } catch (error) {
+    reportServerError(error, "/api/year-in-review/channel-directory");
+    if (!directory) throw error;
+    directory.expires = Date.now() + 60_000;
+    return directory.index;
+  }
 }
 
 export function channelDirectory() {
   if (directory && directory.expires > Date.now()) return directory.index;
-  loading ??= downloadDirectory().finally(() => {
+  loading ??= refreshDirectory().finally(() => {
     loading = undefined;
   });
   return loading;

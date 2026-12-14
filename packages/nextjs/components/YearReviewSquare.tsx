@@ -8,6 +8,8 @@ import { renderWordCloud } from "~~/lib/word-cloud-artwork";
 import { loadYearReviewAvatars } from "~~/lib/year-review-data";
 import {
   activeDayPercent,
+  sectionNames,
+  reviewConnectionStats,
   reviewRankLabel,
   formatYearReviewPostTime,
   yearReviewVisualSeed,
@@ -31,6 +33,7 @@ export function Portrait({ image, size, name }: { image?: string | null; size: n
         alignItems: "center",
         justifyContent: "center",
         background: "#38244e",
+        color: "#f4effa",
         fontSize: size * 0.32,
       }}
     >
@@ -222,7 +225,7 @@ export async function prepareYearReviewSquare(data: YearReview) {
         </svg>
       </div>
       <div style={{ display: "flex", gap: 14, height: 200, marginTop: 14 }}>
-        <Panel title="What you did" seed={seed} variant={1}>
+        <Panel title={sectionNames.outgoing} seed={seed} variant={1}>
           <Metrics
             ratings={data.ratings}
             entries={[
@@ -233,7 +236,7 @@ export async function prepareYearReviewSquare(data: YearReview) {
             ]}
           />
         </Panel>
-        <Panel title="How people responded" seed={seed} variant={2}>
+        <Panel title={sectionNames.responses} seed={seed} variant={2}>
           <Metrics
             ratings={data.ratings}
             entries={[
@@ -246,16 +249,8 @@ export async function prepareYearReviewSquare(data: YearReview) {
         </Panel>
       </div>
       <div style={{ display: "flex", gap: 14, height: 246, marginTop: 14 }}>
-        <Panel title="How you’ve connected" seed={seed} variant={3}>
-          <Metrics
-            ratings={data.ratings}
-            entries={[
-              ["People you followed", data.follows.followed],
-              ["People you unfollowed", data.follows.unfollowed],
-              ["People who followed you", data.follows.followedYou],
-              ["People who unfollowed you", data.follows.unfollowedYou],
-            ]}
-          />
+        <Panel title={sectionNames.connections} seed={seed} variant={3}>
+          <Metrics ratings={data.ratings} entries={reviewConnectionStats(data.follows)} />
           {data.channels && data.channels.count > 0 && (
             <div
               style={{
@@ -292,7 +287,7 @@ export async function prepareYearReviewSquare(data: YearReview) {
             </div>
           )}
         </Panel>
-        <Panel title="Your words" seed={seed} variant={4}>
+        <Panel title={sectionNames.words} seed={seed} variant={4}>
           {cloud ? (
             // eslint-disable-next-line @next/next/no-img-element
             <img
@@ -359,8 +354,8 @@ export async function prepareYearReviewSquare(data: YearReview) {
       )}
       <div style={{ display: "flex", flexDirection: "column", marginTop: 16 }}>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 12 }}>
-          <span style={{ color: colors.purple, fontSize: 22, fontWeight: 700 }}>The Magnificent Seven</span>
-          <span style={{ color: colors.muted, fontSize: 13 }}>People you interacted most with</span>
+          <span style={{ color: colors.purple, fontSize: 22, fontWeight: 700 }}>{sectionNames.people}</span>
+          <span style={{ color: colors.muted, fontSize: 13 }}>People I interacted with most</span>
         </div>
         <div style={{ display: "flex", gap: 7 }}>
           {data.mutual.map(({ profile, mutual }, index) => {

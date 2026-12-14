@@ -192,3 +192,21 @@ SELECT channel, score, position AS rank FROM (
     GROUP BY channel, fid
   )
 ) WHERE fid = {fid:UInt64}`;
+
+// Apply the cursor after grouping. An earlier follow by the same person must never resurface on page two.
+export function reviewConnectionSql(incoming: boolean, paginate: boolean) {
+  const peer = incoming ? "fid" : "assumeNotNull(target_fid)";
+  const source = incoming
+    ? "received_actions FINAL PREWHERE recipient_fid"
+    : "action_messages_by_fid FINAL PREWHERE fid";
+  return `SELECT toString(peer_id) AS peer, ts
+ FROM (
+   SELECT ${peer} AS peer_id, toUnixTimestamp(max(timestamp)) AS ts
+   FROM snapchain.${source} = {fid:UInt64}
+   WHERE ${period} AND action_type = {action:String} AND ${incoming ? "fid" : "target_fid"} > 0
+   GROUP BY peer_id
+ )
+ ${paginate ? "WHERE (ts, peer_id) < ({ts:UInt32}, {peer:UInt64})" : ""}
+ ORDER BY ts DESC, peer_id DESC
+ LIMIT {limit:UInt32}`;
+}

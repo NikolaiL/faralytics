@@ -1,4 +1,5 @@
 import "~~/styles/year-review.css";
+import { parseSection, sectionQuery, sectionHeading } from "~~/lib/review-selection";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { YearReviewExplorer } from "~~/components/YearReviewExplorer";
@@ -24,6 +25,9 @@ export async function generateMetadata({ searchParams }: PageProps): Promise<Met
     const origin = process.env.NEXT_PUBLIC_URL || "http://localhost:3100";
     const shareToken = shared && typeof share === "string" ? `${signedEnd}.${share.slice(-64)}` : undefined;
     const url = new URL(yearReviewPath(user, timestamp, shareToken), origin);
+    const selected = user ? parseSection(params, yearReviewEnd(undefined)) : undefined;
+    const suffix = selected ? "&" + sectionQuery(selected) : "";
+    if (selected) url.search += suffix;
     const imageParams = new URLSearchParams(url.search);
     if (user) {
       const now = timestamp ? new Date(Math.min(Number(timestamp), Date.now())) : new Date();
@@ -36,19 +40,26 @@ export async function generateMetadata({ searchParams }: PageProps): Promise<Met
       return image.href;
     };
     const image = imageUrl("farcaster");
-    const launchUrl = new URL(yearReviewPath(user, timestamp), origin).toString();
-    const description = `Your ${yearReviewYear} Farcaster stats, top post, most-used words and Magnificent Seven.`;
+    const launchUrl = new URL(yearReviewPath(user, timestamp) + suffix, origin).toString();
+    const description = selected
+      ? sectionHeading(selected) + " · 2026 on Farcaster"
+      : `${user ? "My" : "Your"} ${yearReviewYear} Farcaster stats, top post, most-used words and Magnificent Seven.`;
     const button = {
-      title: "Check My Year in Review",
+      title: selected ? "View this chapter" : "Check My Year in Review",
       action: { type: "launch_miniapp", name: "Faralytics", url: launchUrl, splashBackgroundColor: "#0d0b12" },
     };
     return {
       ...metadata,
       description,
-      openGraph: { title, description, url, images: [{ url: image, width: 1200, height: 800 }] },
+      openGraph: {
+        title: selected ? description : title,
+        description,
+        url,
+        images: [{ url: image, width: 1200, height: 800 }],
+      },
       twitter: {
         card: "summary_large_image",
-        title,
+        title: selected ? description : title,
         description,
         images: [imageUrl("x")],
       },
@@ -69,7 +80,8 @@ export async function generateMetadata({ searchParams }: PageProps): Promise<Met
 export default async function YearReviewPage({ searchParams }: PageProps) {
   const access = await yearReviewAccess();
   if (access === "hidden") notFound();
-  const { user: account, fid, error } = await searchParams;
+  const params = await searchParams;
+  const { user: account, fid, error } = params;
   const user = account || fid;
   const initialUser = typeof user === "string" ? user.slice(0, 64) : "";
   if (access === "locked") {
@@ -98,8 +110,15 @@ export default async function YearReviewPage({ searchParams }: PageProps) {
       </main>
     );
   }
+  let selected;
+  try {
+    selected = initialUser ? parseSection(params, yearReviewEnd(undefined)) : undefined;
+  } catch {
+    notFound();
+  }
   return (
     <YearReviewExplorer
+      initialSection={selected}
       globalPosts={process.env.CAST_ENGAGEMENT_DAILY === "1"}
       initialUser={initialUser}
       previewOnly={!yearReviewCanMint()}

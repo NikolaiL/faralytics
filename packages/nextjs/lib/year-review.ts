@@ -5,7 +5,24 @@ import { formatShareText, shareCredit, type ShareTarget } from "./share-credit.t
 
 export const yearReviewYear = "2026";
 export const yearReviewStart = `${yearReviewYear}-01-01`;
-export const yearReviewMutualTitle = "The Magnificent Seven";
+export const sectionNames = {
+  outgoing: "What I did",
+  activity: "My activity",
+  responses: "How people responded",
+  connections: "How I connected",
+  channels: "My Channels",
+  words: "My words",
+  people: "My Magnificent Seven",
+} as const;
+
+export function reviewConnectionStats(follows: YearReview["follows"]): [string, number][] {
+  return [
+    ["People I followed", follows.followed],
+    ["People I unfollowed", follows.unfollowed],
+    ["People who followed me", follows.followedYou],
+    ["People who unfollowed me", follows.unfollowedYou],
+  ];
+}
 export type YearReviewRating = { rank: number; percentile: number; topPercent: number };
 export type YearReview = {
   profile: Profile;
@@ -125,12 +142,12 @@ export function yearReviewShareText(
     for (const { profile } of data.mutual.slice(0, 7)) {
       if (!profile.username || !/^[a-z0-9][a-z0-9.-]{0,62}$/i.test(profile.username)) continue;
       const tag = `@${profile.username}`;
-      if (encoder.encode(`${intro}\n\nMy Magnificent Seven\n${[...tags, tag].join(" ")}\n\n${credit}`).length > 320)
+      if (encoder.encode(`${intro}\n\n${sectionNames.people}\n${[...tags, tag].join(" ")}\n\n${credit}`).length > 320)
         break;
       tags.push(tag);
     }
   }
-  const mentionLine = tags.length ? `\n\nMy Magnificent Seven\n${tags.join(" ")}` : "";
+  const mentionLine = tags.length ? `\n\n${sectionNames.people}\n${tags.join(" ")}` : "";
   return formatShareText(`${intro}${mentionLine}\n\n${credit}`, target);
 }
 
@@ -145,7 +162,7 @@ export function yearReviewComposerUrl(target: Exclude<ShareTarget, "copy">, text
 export function yearReviewSections(data: YearReview) {
   return [
     {
-      title: "What you did",
+      title: sectionNames.outgoing,
       kind: "outgoing" as const,
       stats: [
         ["Original casts", data.activity.casts],
@@ -155,12 +172,12 @@ export function yearReviewSections(data: YearReview) {
       ] as [string, number][],
     },
     {
-      title: "Your activity",
+      title: sectionNames.activity,
       kind: "activity" as const,
       stats: [["Active days", data.activity.activeDays]] as [string, number][],
     },
     {
-      title: "How people responded",
+      title: sectionNames.responses,
       kind: "responses" as const,
       post: data.topPost,
       stats: [
@@ -171,29 +188,24 @@ export function yearReviewSections(data: YearReview) {
       ] as [string, number][],
     },
     {
-      title: "How you’ve connected",
+      title: sectionNames.connections,
       kind: "connections" as const,
-      stats: [
-        ["People you followed", data.follows.followed],
-        ["People you unfollowed", data.follows.unfollowed],
-        ["People who followed you", data.follows.followedYou],
-        ["People who unfollowed you", data.follows.unfollowedYou],
-      ] as [string, number][],
+      stats: reviewConnectionStats(data.follows),
     },
     {
-      title: "Your channels",
+      title: sectionNames.channels,
       kind: "channels" as const,
       stats: [],
     },
     {
-      title: "Your words",
+      title: sectionNames.words,
       kind: "words" as const,
       stats: data.words,
     },
     {
-      title: yearReviewMutualTitle,
+      title: sectionNames.people,
       kind: "people" as const,
-      description: "Your mutual score is the lower of your sent and received interaction counts.",
+      description: "The mutual score is the smaller of the two counts, sent and received.",
       stats: [],
       people: data.mutual,
     },

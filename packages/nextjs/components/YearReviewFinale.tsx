@@ -3,18 +3,23 @@ import { useCallback, useRef, useState, type ReactNode } from "react";
 import type { PreparedNFT } from "~~/lib/ipfs";
 import type { YearReview } from "~~/lib/year-review";
 
-const OnchainActions = dynamic(() => import("./OnchainActions"), { ssr: false });
+const OnchainActions = dynamic(() => import("./OnchainActions"), {
+  ssr: false,
+  loading: () => <div className="review-wallet-placeholder" aria-hidden="true" />,
+});
 const formats = { farcaster: "Farcaster", x: "X", square: "NFT artwork" } as const;
 type Format = keyof typeof formats;
 
 export function YearReviewFinale({
   data,
+  chapterQuery,
   artwork,
   previewOnly,
   hasActivity,
   children,
 }: {
   data: YearReview;
+  chapterQuery?: string;
   artwork: string;
   previewOnly: boolean;
   hasActivity: boolean;
@@ -41,7 +46,7 @@ export function YearReviewFinale({
     pending.current ??= fetch("/api/nft/prepare", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ kind: "year-review", user: fid, end }),
+      body: JSON.stringify({ kind: "year-review", user: fid, end, chapterQuery }),
       signal: AbortSignal.timeout(65000),
     })
       .then(async (response) => {
@@ -56,7 +61,7 @@ export function YearReviewFinale({
         throw error;
       });
     return pending.current;
-  }, [fid, end, previewOnly]);
+  }, [fid, end, previewOnly, chapterQuery]);
   function select(next: Format) {
     setFormat(next);
     setFailure(undefined);
@@ -86,6 +91,35 @@ export function YearReviewFinale({
       </p>
     )
   );
+  const actions = (
+    <div className="year-review-actions">
+      {children}
+      {hasActivity && !previewOnly && (
+        <OnchainActions
+          snapshot={{ kind: "year-review", user: fid, end, chapterQuery }}
+          prepareReview={prepareReview}
+        />
+      )}
+    </div>
+  );
+  if (!chapterQuery)
+    return (
+      <div className="review-celebration">
+        <picture>
+          <source media="(prefers-reduced-motion: reduce)" srcSet="/review-tree-still.webp" />
+          <img
+            width="320"
+            height="360"
+            src="/review-tree.webp"
+            alt="Faralytics arrow turning into a decorated Christmas tree"
+          />
+        </picture>
+        <p className="review-greeting">
+          Happy New Year! <strong>2027</strong>
+        </p>
+        {actions}
+      </div>
+    );
   return (
     <div className="review-finish">
       <div>
@@ -241,13 +275,7 @@ export function YearReviewFinale({
           </div>
         </dialog>
       </div>
-      <div className="year-review-actions">
-        {children}
-        {hasActivity && !previewOnly && (
-          <OnchainActions snapshot={{ kind: "year-review", user: fid, end }} prepareReview={prepareReview} />
-        )}
-        <p className="review-toast">Here’s to 2027!</p>
-      </div>
+      {actions}
     </div>
   );
 }

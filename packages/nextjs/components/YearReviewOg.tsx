@@ -7,7 +7,7 @@ import { loadYearReviewAvatars } from "~~/lib/year-review-data";
 import {
   formatYearReviewPostTime,
   reviewRankLabel,
-  yearReviewMutualTitle,
+  sectionNames,
   yearReviewYear,
   yearReviewVisualSeed,
   type YearReview,
@@ -196,7 +196,7 @@ function YearReviewOg({
         {data.mutual.length > 0 && (
           <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: compact ? 14 : 18 }}>
             <span style={{ fontSize: compact ? 34 : 38, letterSpacing: -1, fontWeight: 700, color: lilac }}>
-              {yearReviewMutualTitle}
+              {sectionNames.people}
             </span>
             <div style={{ display: "flex", alignItems: "center", justifyContent: "center" }}>
               {data.mutual.map(({ profile }, i) => (
@@ -205,11 +205,11 @@ function YearReviewOg({
                 </div>
               ))}
             </div>
-            <span style={{ fontSize: compact ? 23 : 24, color: muted }}>People you interacted most with</span>
+            <span style={{ fontSize: compact ? 23 : 24, color: muted }}>People I interacted with most</span>
           </div>
         )}
         {!cloud && !data.mutual.length && (
-          <div style={{ display: "flex", color: lilac, fontSize: 36, fontWeight: 700 }}>Your year on Farcaster</div>
+          <div style={{ display: "flex", color: lilac, fontSize: 36, fontWeight: 700 }}>My year on Farcaster</div>
         )}
       </div>
       {post && (

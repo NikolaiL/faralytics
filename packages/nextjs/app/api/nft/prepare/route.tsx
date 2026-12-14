@@ -22,7 +22,9 @@ import {
   yearReviewYear,
 } from "~~/lib/year-review";
 import { yearReviewAccess, yearReviewCanMint } from "~~/lib/year-review-access";
-import { readYearReview } from "~~/lib/year-review-data";
+import { readSectionQuery, sectionHeading, sectionQuery, sectionSnapshot } from "~~/lib/review-selection";
+import { chapterArtwork } from "~~/components/ChapterArtwork";
+import { readReviewChapter, readYearReview } from "~~/lib/year-review-data";
 import { wordCloudPath, wordCloudPeriods, wordCloudSelection } from "~~/lib/word-cloud";
 import { prepareWordCloudArtwork } from "~~/lib/word-cloud-artwork";
 import { resolveAccount } from "~~/lib/data";
@@ -355,11 +357,39 @@ async function prepareWordCloud(input: { user?: unknown; period?: unknown; at?: 
   };
 }
 
-async function prepareYearReview(input: { user?: unknown; end?: unknown }) {
+async function prepareYearReview(input: { user?: unknown; end?: unknown; chapterQuery?: unknown }) {
   if (typeof input.user !== "string" || typeof input.end !== "string")
     throw new InputError("Choose a Farcaster account and a review date.");
   const end = yearReviewEnd(input.end);
   const fid = await resolveAccount(input.user);
+  if (input.chapterQuery !== undefined) {
+    if (typeof input.chapterQuery !== "string") throw new InputError("Invalid chapter.");
+    const selection = readSectionQuery(input.chapterQuery, end);
+    if (!selection) throw new InputError("Invalid chapter.");
+    const data = await readReviewChapter(fid, end, selection.chapter);
+    if (!hasReviewActivity(data) && !data.mutual.length && !data.channels?.posts)
+      throw new InputError("No activity to mint.");
+    const title = sectionHeading(selection);
+    const name = data.profile.username ? "@" + data.profile.username : "FID " + fid;
+    const params = sectionQuery(selection);
+    return {
+      artwork: await chapterArtwork(data, selection, 1200),
+      metadata: {
+        name: `Faralytics · ${yearReviewYear} · ${name} · ${title}`,
+        description: `${name} · ${title}. Captured Farcaster activity in ${yearReviewYear}, UTC.`,
+        external_url: "https://faralytics.vercel.app" + yearReviewPath(fid) + "&" + params,
+        attributes: [
+          { trait_type: "FID", value: fid },
+          { trait_type: "Year", value: Number(yearReviewYear) },
+          ...Array.from(new URLSearchParams(params), ([key, value]) => ({
+            trait_type: key[0].toUpperCase() + key.slice(1),
+            value,
+          })),
+        ],
+        properties: { selection, yearReview: sectionSnapshot(data, selection) },
+      },
+    };
+  }
   const data = await readYearReview(fid, end);
   const sections = yearReviewSections(data);
   if (!hasReviewActivity(data)) throw new InputError("This account has no captured activity in the selected year.");

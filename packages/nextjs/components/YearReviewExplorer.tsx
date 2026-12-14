@@ -3,16 +3,28 @@
 import { sdk } from "@farcaster/miniapp-sdk";
 import { ReviewClock, ReviewResponses, ReviewConnections } from "~~/components/ReviewCharts";
 import { ReviewCalendar, ReviewChannels, ReviewPeers } from "~~/components/YearReviewChapters";
+import { useReviewWarmup } from "~~/components/ReviewWarmup";
 import { YearReviewFinale } from "~~/components/YearReviewFinale";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { AccountSearch } from "~~/components/AccountSearch";
 import { AppNavigation } from "~~/components/AppNavigation";
+import { chapterStyle } from "~~/lib/review-theme";
 import { ReviewSky } from "~~/components/ReviewSky";
 import { ReviewMotif } from "~~/components/ReviewMotif";
 import { AvatarImage } from "~~/components/AvatarImage";
 import { CopyToast } from "~~/components/CopyToast";
 import { useMiniapp } from "~~/components/MiniappProvider";
+import {
+  chapters,
+  clockSnapshot,
+  initialSection,
+  sectionHeading,
+  sectionText,
+  sectionQuery,
+  type Chapter,
+  type SectionSelection,
+} from "~~/lib/review-selection";
 import { NumberText } from "~~/components/NumberText";
 import { ShareActions } from "~~/components/ShareActions";
 import { WordCloudCanvas } from "~~/components/WordCloudTimeMachine";
@@ -36,7 +48,7 @@ import {
   type ReviewUpdate,
 } from "~~/lib/year-review";
 
-const finaleTitle = `Your ${yearReviewYear}, captured.`;
+const finaleTitle = "Share my recap";
 
 function Loading({ children }: { children: string }) {
   return (
@@ -94,11 +106,13 @@ function GlobalPosts() {
 }
 
 export function YearReviewExplorer({
+  initialSection: initial,
   initialUser,
   globalPosts,
   previewOnly,
   draft: draftEdition,
 }: {
+  initialSection?: SectionSelection;
   initialUser: string;
   globalPosts: boolean;
   previewOnly: boolean;
@@ -114,13 +128,48 @@ export function YearReviewExplorer({
     complete?: boolean;
     error?: string;
   }>();
-  const [page, setPage] = useState(0);
+  const [page, setPage] = useState(initial ? chapters.indexOf(initial.chapter) : 0);
+  const [choices, setChoices] = useState<Partial<Record<Chapter, SectionSelection>>>(() =>
+    initial ? { [initial.chapter]: initial } : {},
+  );
+  const [exporting, setExporting] = useState(false);
+  const exportButton = useRef<HTMLButtonElement>(null);
+  const backButton = useRef<HTMLButtonElement>(null);
+  function setChoice(next: SectionSelection) {
+    setChoices((old) => ({ ...old, [next.chapter]: next }));
+  }
+  function toggleExport(value: boolean) {
+    setShareError("");
+    setExporting(value);
+    requestAnimationFrame(() => (value ? backButton : exportButton).current?.focus({ preventScroll: true }));
+  }
   const [backward, setBackward] = useState(false);
   const chapterHeading = useRef<HTMLHeadingElement>(null);
   const [copyCount, setCopyCount] = useState(0);
   const [shareError, setShareError] = useState("");
   const current = result?.request === request ? result : undefined;
-  const data = current?.data;
+  const [channelRetry, setChannelRetry] = useState<{
+    request: typeof request;
+    result?: Extract<ReviewUpdate, { part: "channels" }>["data"];
+    failed?: boolean;
+  }>();
+  const retry = channelRetry?.request === request ? channelRetry : undefined;
+  // A late stream update for another chapter must not undo the retry.
+  const data = current?.data && retry?.result ? { ...current.data, ...retry.result } : current?.data;
+  async function retryChannels() {
+    if (!data || (retry && !retry.failed)) return;
+    setChannelRetry({ request });
+    try {
+      const params = new URLSearchParams({ user: data.profile.fid, end: data.end, part: "channels" });
+      const response = await fetch("/api/year-in-review?" + params, { signal: AbortSignal.timeout(42000) });
+      if (!response.ok) throw new Error();
+      const result = await response.json();
+      if (!result.channels) throw new Error();
+      setChannelRetry((old) => (old?.request === request ? { request, result } : old));
+    } catch {
+      setChannelRetry((old) => (old?.request === request ? { request, failed: true } : old));
+    }
+  }
   const ready = current?.ready;
   const visualSeed = data ? yearReviewVisualSeed(data) : 0;
   const busy = !!request.user && !current;
@@ -157,7 +206,8 @@ export function YearReviewExplorer({
             if (update.part === "done") break;
             if (update.part === "overview") {
               data = update.data;
-              window.history.replaceState(null, "", yearReviewPath(data.profile.fid));
+              // Use one public link throughout the lookup, including background renders.
+              if (data.sharePath === undefined) data.sharePath = yearReviewPath(data.profile.fid, String(Date.now()));
             } else if (data) data = { ...data, ...update.data };
             ready.add(update.part);
             setResult({ request, data, ready: new Set(ready) });
@@ -182,6 +232,8 @@ export function YearReviewExplorer({
     setDraft(user);
     setBackward(false);
     setPage(0);
+    setExporting(false);
+    setChoices({});
     setShareError("");
     setRequest({ user });
     window.history.replaceState(null, "", user ? yearReviewPath(user) : "/year-in-review");
@@ -194,8 +246,7 @@ export function YearReviewExplorer({
       return;
     }
     setShareError("");
-    const path = data.sharePath ?? yearReviewPath(data.profile.fid, String(Date.now()));
-    const url = new URL(path, window.location.origin).href;
+    const url = new URL(sharePath + (query ? "&" + query : ""), window.location.origin).href;
     if (target === "copy") {
       try {
         await navigator.clipboard.writeText(url);
@@ -205,7 +256,10 @@ export function YearReviewExplorer({
       }
       return;
     }
-    const text = yearReviewShareText(data, target, isMiniApp ? (fid ?? undefined) : undefined);
+    const viewer = isMiniApp ? fid : undefined;
+    const text = selectedSection
+      ? sectionText(data, selectedSection, target, viewer)
+      : yearReviewShareText(data, target, viewer);
     if (target === "farcaster" && isMiniApp) {
       try {
         await sdk.actions.composeCast({ text, embeds: [url] });
@@ -221,6 +275,51 @@ export function YearReviewExplorer({
   const section = sections[page];
   const chapterTitles = [...sections.map(({ title }) => title), finaleTitle];
   const isFinale = page === sections.length;
+  const selectedSection = section ? (choices[section.kind] ?? initialSection(section.kind)) : undefined;
+
+  const sectionReady =
+    !!section &&
+    !!ready?.has(
+      section.kind === "responses" || section.kind === "connections"
+        ? "counts"
+        : section.kind === "words" || section.kind === "people"
+          ? "extras"
+          : section.kind === "channels"
+            ? "channels"
+            : "overview",
+    );
+  // Capture an automatically highlighted peak, too. The live peak can change after sharing.
+  const sharedSection =
+    data &&
+    sectionReady &&
+    selectedSection &&
+    (selectedSection.chapter !== "responses" || data.responseClock) &&
+    "mix" in selectedSection &&
+    !selectedSection.mix &&
+    selectedSection.chosen === null
+      ? { ...selectedSection, chosen: clockSnapshot(data, selectedSection).slot }
+      : selectedSection;
+  const query = sharedSection ? sectionQuery(sharedSection) : "";
+  const canExport =
+    sectionReady &&
+    !!data &&
+    (section?.kind === "activity"
+      ? !!data.activity.activeDays
+      : section?.kind === "words"
+        ? !!data.words.length
+        : section?.kind === "channels"
+          ? !!data.channels?.posts
+          : section?.kind === "people"
+            ? !!data.mutual.length
+            : section?.kind === "responses"
+              ? !!data.responseClock
+              : true);
+  const accountId = data?.profile.fid;
+  useEffect(() => {
+    if (!accountId) return;
+    const path = yearReviewPath(accountId) + (query ? "&" + query : "");
+    window.history.replaceState(null, "", path);
+  }, [accountId, query]);
   const hasActivity = !!data && hasReviewActivity(data);
   const best = data && bestReviewRating(data, data.ratings);
   const contextLabel =
@@ -229,15 +328,20 @@ export function YearReviewExplorer({
   const contextValue =
     data && (section?.kind === "words" ? data.activity.casts + data.activity.replies : data.mentionsReceived);
   const start = useRef<{ x: number; y: number } | null>(null);
-  const artwork = data
-    ? (data.sharePath || yearReviewPath(data.profile.fid)).replace(
-        "/year-in-review?",
-        "/api/og/year-in-review/farcaster.png?",
-      ) + `&end=${data.end}`
-    : "";
+  const sharePath = data ? (data.sharePath ?? yearReviewPath(data.profile.fid)) : "";
+  const imageBase = sharePath.replace("/year-in-review?", "/api/og/year-in-review/farcaster.png?");
+  const fullArtwork = data ? imageBase + "&end=" + data.end : "";
+  const artwork = query && data ? imageBase + "&" + query + "&end=" + data.end : fullArtwork;
+  useReviewWarmup(
+    fullArtwork,
+    Boolean(current?.complete && data?.sharePath !== null && page > 0),
+    page >= sections.length - 1,
+  );
 
   function goToChapter(index: number) {
     if (index < 0 || index >= chapterTitles.length || index === page) return;
+    setExporting(false);
+    setShareError("");
     setBackward(index < page);
     setPage(index);
     requestAnimationFrame(() => {
@@ -253,6 +357,31 @@ export function YearReviewExplorer({
       <button type="button" disabled={page === 0} onClick={() => goToChapter(page - 1)}>
         ‹ Previous
       </button>
+      {selectedSection && (
+        <button
+          ref={exportButton}
+          type="button"
+          className="chapter-share"
+          aria-label={previewOnly ? "Share this chapter" : "Share and mint this chapter"}
+          disabled={!canExport}
+          onClick={() => toggleExport(true)}
+        >
+          <svg
+            viewBox="0 0 24 24"
+            width="18"
+            height="18"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="1.8"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            aria-hidden="true"
+          >
+            <path d="M12 16V3m-5 5 5-5 5 5M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7" />
+          </svg>
+          <span>{previewOnly ? "Share" : "Share & mint"}</span>
+        </button>
+      )}
       <span className="year-review-meta" aria-live="polite">
         {page + 1} / {chapterTitles.length}
       </span>
@@ -280,9 +409,9 @@ export function YearReviewExplorer({
     <>
       <ShareActions
         placement="below"
-        disabled={!ready?.has("extras") || !ready.has("counts")}
+        disabled={section ? !canExport : !ready?.has("extras") || !ready.has("counts")}
         onShare={share}
-        heading="Share recap"
+        heading={section ? "Share this chapter" : "Share recap"}
       />
       {shareError && (
         <p role="status" className="notice">
@@ -296,13 +425,17 @@ export function YearReviewExplorer({
       className="year-review-page"
       data-loaded={!!data}
       onKeyDown={(event) => {
+        if (exporting) {
+          if (event.key === "Escape" && !document.querySelector(".payment-overlay,dialog[open]")) toggleExport(false);
+          return;
+        }
         if (
           !data ||
           event.altKey ||
           event.ctrlKey ||
           event.metaKey ||
           event.shiftKey ||
-          (event.target as HTMLElement).closest("input,textarea,select,[role=dialog], [contenteditable]")
+          (event.target as HTMLElement).closest("input,textarea,select,dialog,[role=dialog], [contenteditable]")
         )
           return;
         if (event.key === "ArrowRight" || event.key === "ArrowLeft") {
@@ -404,6 +537,8 @@ export function YearReviewExplorer({
         <section
           className={isFinale ? "year-review-panel year-review-finale" : "year-review-panel"}
           data-chapter={section?.kind ?? "finale"}
+          style={section ? chapterStyle(section.kind) : undefined}
+          data-export={exporting}
           data-backward={backward}
           aria-labelledby="year-review-section"
         >
@@ -417,180 +552,238 @@ export function YearReviewExplorer({
               <span key={title} data-state={index === page ? "current" : index < page ? "past" : "future"} />
             ))}
           </div>
-          {isFinale && (
-            <div className="year-review-finale-fireworks" aria-hidden="true">
-              <YearReviewFireworks seed={visualSeed} variant={6} confetti={16} />
+
+          {exporting && sharedSection && section ? (
+            <div className="review-scene chapter-export">
+              <div className="review-body">
+                <h2 id="year-review-section">{sectionHeading(sharedSection)}</h2>
+                <YearReviewFinale
+                  key={accountId + query}
+                  data={data}
+                  artwork={artwork}
+                  previewOnly={previewOnly}
+                  hasActivity={hasActivity}
+                  chapterQuery={query}
+                >
+                  {controls}
+                </YearReviewFinale>
+              </div>
             </div>
-          )}
-          <div
-            className="review-scene"
-            key={page}
-            onTouchStart={(event) => {
-              const touch = event.touches[0];
-              start.current =
-                event.touches.length === 1 &&
-                !(event.target as HTMLElement).closest("a,button:not(.recap-year button),input,[role=dialog]")
-                  ? { x: touch.clientX, y: touch.clientY }
-                  : null;
-            }}
-            onTouchEnd={(event) => {
-              const touch = event.changedTouches[0],
-                origin = start.current;
-              start.current = null;
-              if (!origin || !touch || window.getSelection()?.toString()) return;
-              const dx = touch.clientX - origin.x,
-                dy = touch.clientY - origin.y;
-              if (Math.abs(dx) > 60 && Math.abs(dx) > 2 * Math.abs(dy)) goToChapter(page + (dx < 0 ? 1 : -1));
-            }}
-          >
+          ) : (
             <div
-              className="review-body"
-              onClick={(event) => {
-                const badge = (event.target as HTMLElement).closest(".year-review-rating,.review-inline-rank");
-                if (badge && !badge.closest("a")) document.getElementById("rank-detail")?.showPopover();
+              className="review-scene"
+              key={page}
+              onTouchStart={(event) => {
+                const touch = event.touches[0];
+                start.current =
+                  event.touches.length === 1 &&
+                  !(event.target as HTMLElement).closest("a,button:not(.recap-year button),input,[role=dialog]")
+                    ? { x: touch.clientX, y: touch.clientY }
+                    : null;
+              }}
+              onTouchEnd={(event) => {
+                const touch = event.changedTouches[0],
+                  origin = start.current;
+                start.current = null;
+                if (!origin || !touch || window.getSelection()?.toString()) return;
+                const dx = touch.clientX - origin.x,
+                  dy = touch.clientY - origin.y;
+                if (Math.abs(dx) > 60 && Math.abs(dx) > 2 * Math.abs(dy)) goToChapter(page + (dx < 0 ? 1 : -1));
               }}
             >
-              <div popover="auto" id="rank-detail" className="rank-detail">
-                Ranks compare the same metric among accounts active on Farcaster in 2026. Lower ranks are better.
-              </div>
-              <h2 id="year-review-section" ref={chapterHeading} tabIndex={-1}>
-                {chapterTitles[page]}
-                {section && <ReviewMotif kind={section.kind} />}
-              </h2>
-              {contextRank && contextValue && (
-                <p className="review-context">
-                  <span>
-                    {contextLabel} · <NumberText>{contextValue.toLocaleString("en-US")}</NumberText>
-                  </span>
-                  <strong>{reviewRankLabel(contextRank)}</strong>
-                </p>
-              )}
-              {section?.description && <p className="review-explainer">{section.description}</p>}
-              {(section?.kind === "responses" || section?.kind === "connections") && !ready?.has("counts") ? (
-                !current?.error && <Loading>Counting interactions…</Loading>
-              ) : (section?.kind === "words" || section?.kind === "people") && !ready?.has("extras") ? (
-                !current?.error && <Loading>Loading this chapter…</Loading>
-              ) : section?.kind === "channels" ? (
-                ready?.has("channels") ? (
-                  <ReviewChannels channels={data.channels} channelRanks={data.channelRanks} />
-                ) : (
-                  !current?.error && <Loading>Finding your channels…</Loading>
-                )
-              ) : section?.kind === "words" ? (
-                section.stats.length ? (
-                  <div className="year-review-cloud">
-                    <WordCloudCanvas words={section.stats} recap />
-                    <ol>
-                      {section.stats.slice(0, 3).map(([word, count]) => (
-                        <li key={word}>
-                          {word} <NumberText>{count.toLocaleString("en-US")}</NumberText>
-                        </li>
-                      ))}
-                    </ol>
-                  </div>
-                ) : (
-                  <p className="timeline-empty">No matching words this year.</p>
-                )
-              ) : section?.people ? (
-                <ReviewPeers mutual={section.people} />
-              ) : section?.kind === "connections" ? (
-                <ReviewConnections data={data} stats={section.stats} />
-              ) : section?.kind === "responses" ? (
-                <ReviewResponses data={data} />
-              ) : section?.kind === "outgoing" ? (
-                <ReviewClock data={data} />
-              ) : section?.kind === "activity" ? (
-                <ReviewCalendar data={data} />
-              ) : null}
-              {section &&
-                section.kind !== "words" &&
-                section.kind !== "activity" &&
-                section.stats.some(([label]) => data.ratings?.[label]) && (
-                  <p className="review-cohort">Ranked among accounts active on Farcaster in 2026.</p>
-                )}
-              {section?.kind === "responses" && ready?.has("counts") && !ready.has("post") && !current?.error && (
-                <Loading>Finding your most engaged post…</Loading>
-              )}
-              {section?.post && (
-                <aside className="year-review-top-post" aria-labelledby="year-review-top-post">
-                  <div className="year-review-top-post-heading">
-                    <div>
-                      <h3 id="year-review-top-post">Most engaged post</h3>
-                      {section.post.postedAt && (
-                        <time dateTime={section.post.postedAt}>
-                          Posted {formatYearReviewPostTime(section.post.postedAt)}
-                        </time>
-                      )}
-                    </div>
-                    <p>
-                      <NumberText>{section.post.interactions.toLocaleString("en-US")}</NumberText>{" "}
-                      {section.post.interactions === 1 ? "interaction" : "interactions"}
-                    </p>
-                  </div>
-                  <div className="review-author">
-                    <span className="result-avatar" aria-hidden="true">
-                      {(data.profile.username ?? "FC").slice(0, 2).toUpperCase()}
-                      <AvatarImage source={data.profile.pfp_url} size={36} />
+              <div
+                className="review-body"
+                onClick={(event) => {
+                  const badge = (event.target as HTMLElement).closest(".year-review-rating,.review-inline-rank");
+                  if (badge && !badge.closest("a")) document.getElementById("rank-detail")?.showPopover();
+                }}
+              >
+                <div popover="auto" id="rank-detail" className="rank-detail">
+                  Ranks compare the same metric among accounts active on Farcaster in 2026. Lower ranks are better.
+                </div>
+                <h2
+                  id="year-review-section"
+                  className={isFinale ? "sr-only" : undefined}
+                  ref={chapterHeading}
+                  tabIndex={-1}
+                >
+                  {chapterTitles[page]}
+                  {section && <ReviewMotif kind={section.kind} />}
+                </h2>
+                {contextRank && contextValue && (
+                  <p className="review-context">
+                    <span>
+                      {contextLabel} · <NumberText>{contextValue.toLocaleString("en-US")}</NumberText>
                     </span>
-                    {data.profile.username ? `@${data.profile.username}` : `FID ${data.profile.fid}`}
-                  </div>
-                  {section.post.text && <blockquote>{section.post.text}</blockquote>}
-                  <a
-                    href={section.post.url}
-                    aria-label="View post on Farcaster"
-                    target="_blank"
-                    rel="noreferrer"
-                    onClick={(event) => {
-                      if (!isMiniApp || !section.post) return;
-                      event.preventDefault();
-                      const { hash, url } = section.post;
-                      void sdk.actions
-                        .viewCast({ hash })
-                        .catch(() => sdk.actions.openUrl(url))
-                        .catch(() => {});
-                    }}
-                  >
-                    <span>View post on Farcaster</span>
-                    <svg
-                      aria-hidden="true"
-                      width="16"
-                      height="16"
-                      viewBox="0 0 24 24"
-                      fill="none"
-                      stroke="currentColor"
-                      strokeWidth="2"
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                    >
-                      <path d="M14 4h6v6M20 4 10 14M10 5H5a1 1 0 0 0-1 1v13a1 1 0 0 0 1 1h13a1 1 0 0 0 1-1v-5" />
-                    </svg>
-                  </a>
-                </aside>
-              )}
-              {best &&
-                ready?.has("responders") &&
-                (section?.kind !== "channels" || ready.has("channels")) &&
-                ((contextLabel && !contextRank) ||
-                  (section?.kind === "channels" && !Object.keys(data.channelRanks ?? {}).length) ||
-                  (section?.kind === "connections" && !section.stats.some(([label]) => data.ratings?.[label]))) && (
-                  <p className="review-best">
-                    {best.label} · <strong>{reviewRankLabel(best)}</strong>
+                    <strong>{reviewRankLabel(contextRank)}</strong>
                   </p>
                 )}
-              {isFinale &&
-                (!current?.complete ? (
-                  <>
+                {section?.description && <p className="review-explainer">{section.description}</p>}
+                {(section?.kind === "responses" || section?.kind === "connections") && !ready?.has("counts") ? (
+                  !current?.error && <Loading>Counting interactions…</Loading>
+                ) : (section?.kind === "words" || section?.kind === "people") && !ready?.has("extras") ? (
+                  !current?.error && <Loading>Loading this chapter…</Loading>
+                ) : section?.kind === "channels" ? (
+                  ready?.has("channels") ? (
+                    data.channels ? (
+                      <ReviewChannels channels={data.channels} channelRanks={data.channelRanks} />
+                    ) : retry && !retry.failed ? (
+                      <Loading>Finding channels…</Loading>
+                    ) : (
+                      <div className="review-channel-retry" role="status">
+                        <p>Couldn’t load channel data.</p>
+                        <button type="button" onClick={retryChannels}>
+                          Retry channels
+                        </button>
+                      </div>
+                    )
+                  ) : (
+                    !current?.error && <Loading>Finding channels…</Loading>
+                  )
+                ) : section?.kind === "words" ? (
+                  section.stats.length ? (
+                    <div className="year-review-cloud">
+                      <WordCloudCanvas words={section.stats} recap />
+                      <ol>
+                        {section.stats.slice(0, 3).map(([word, count]) => (
+                          <li key={word}>
+                            {word} <NumberText>{count.toLocaleString("en-US")}</NumberText>
+                          </li>
+                        ))}
+                      </ol>
+                    </div>
+                  ) : (
+                    <p className="timeline-empty">No matching words this year.</p>
+                  )
+                ) : section?.people ? (
+                  <ReviewPeers mutual={section.people} />
+                ) : section?.kind === "connections" ? (
+                  <ReviewConnections data={data} stats={section.stats} />
+                ) : section?.kind === "responses" ? (
+                  selectedSection?.chapter === "responses" && (
+                    <ReviewResponses
+                      data={data}
+                      selection={selectedSection}
+                      change={(next) => setChoice({ ...next, chapter: "responses" })}
+                    />
+                  )
+                ) : section?.kind === "outgoing" ? (
+                  selectedSection?.chapter === "outgoing" && (
+                    <ReviewClock
+                      data={data}
+                      selection={selectedSection}
+                      change={(next) => setChoice({ ...next, chapter: "outgoing" })}
+                    />
+                  )
+                ) : section?.kind === "activity" ? (
+                  selectedSection?.chapter === "activity" && (
+                    <ReviewCalendar
+                      data={data}
+                      selection={selectedSection}
+                      onExport={() => toggleExport(true)}
+                      previewOnly={previewOnly}
+                      change={(next) => setChoice({ ...next, chapter: "activity" })}
+                    />
+                  )
+                ) : null}
+                {section &&
+                  section.kind !== "words" &&
+                  section.kind !== "activity" &&
+                  section.stats.some(([label]) => data.ratings?.[label]) && (
+                    <p className="review-cohort">Ranked among accounts active on Farcaster in 2026.</p>
+                  )}
+                {section?.kind === "responses" && ready?.has("counts") && !ready.has("post") && !current?.error && (
+                  <Loading>Finding the most engaged post…</Loading>
+                )}
+                {section?.post && (
+                  <aside className="year-review-top-post" aria-labelledby="year-review-top-post">
+                    <div className="year-review-top-post-heading">
+                      <div>
+                        <h3 id="year-review-top-post">Most engaged post</h3>
+                        {section.post.postedAt && (
+                          <time dateTime={section.post.postedAt}>
+                            Posted {formatYearReviewPostTime(section.post.postedAt)}
+                          </time>
+                        )}
+                      </div>
+                      <p>
+                        <NumberText>{section.post.interactions.toLocaleString("en-US")}</NumberText>{" "}
+                        {section.post.interactions === 1 ? "interaction" : "interactions"}
+                      </p>
+                    </div>
+                    <div className="review-author">
+                      <span className="result-avatar" aria-hidden="true">
+                        {(data.profile.username ?? "FC").slice(0, 2).toUpperCase()}
+                        <AvatarImage source={data.profile.pfp_url} size={36} />
+                      </span>
+                      {data.profile.username ? `@${data.profile.username}` : `FID ${data.profile.fid}`}
+                    </div>
+                    {section.post.text && <blockquote>{section.post.text}</blockquote>}
+                    <a
+                      href={section.post.url}
+                      aria-label="View post on Farcaster"
+                      target="_blank"
+                      rel="noreferrer"
+                      onClick={(event) => {
+                        if (!isMiniApp || !section.post) return;
+                        event.preventDefault();
+                        const { hash, url } = section.post;
+                        void sdk.actions
+                          .viewCast({ hash })
+                          .catch(() => sdk.actions.openUrl(url))
+                          .catch(() => {});
+                      }}
+                    >
+                      <span>View post on Farcaster</span>
+                      <svg
+                        aria-hidden="true"
+                        width="16"
+                        height="16"
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="currentColor"
+                        strokeWidth="2"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                      >
+                        <path d="M14 4h6v6M20 4 10 14M10 5H5a1 1 0 0 0-1 1v13a1 1 0 0 0 1 1h13a1 1 0 0 0 1-1v-5" />
+                      </svg>
+                    </a>
+                  </aside>
+                )}
+                {best &&
+                  ready?.has("responders") &&
+                  (section?.kind !== "channels" || ready.has("channels")) &&
+                  ((contextLabel && !contextRank) ||
+                    (section?.kind === "channels" && data.channels && !Object.keys(data.channelRanks ?? {}).length) ||
+                    (section?.kind === "connections" && !section.stats.some(([label]) => data.ratings?.[label]))) && (
+                    <p className="review-best">
+                      {best.label} · <strong>{reviewRankLabel(best)}</strong>
+                    </p>
+                  )}
+                {isFinale && (
+                  <YearReviewFinale
+                    data={data}
+                    artwork={artwork}
+                    previewOnly={previewOnly}
+                    hasActivity={!!current?.complete && hasActivity}
+                  >
                     {controls}
-                    {!current?.error && <Loading>Finishing your recap…</Loading>}
-                  </>
-                ) : (
-                  <YearReviewFinale data={data} artwork={artwork} previewOnly={previewOnly} hasActivity={hasActivity}>
-                    {controls}
+                    {!current?.complete && !current?.error && <Loading>Finishing the recap…</Loading>}
                   </YearReviewFinale>
-                ))}
+                )}
+              </div>
             </div>
-          </div>
-          {pager}
+          )}
+          {exporting ? (
+            <nav className="year-review-pager">
+              <button ref={backButton} type="button" onClick={() => toggleExport(false)}>
+                ‹ Back to chapter
+              </button>
+            </nav>
+          ) : (
+            pager
+          )}
         </section>
       )}
       <CopyToast count={copyCount} />

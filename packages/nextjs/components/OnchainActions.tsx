@@ -54,7 +54,7 @@ type SnapshotMint =
   | { kind: "follow-timeline"; actor?: string; target?: string }
   | { kind: "interactions"; user: string; period: InteractionPeriod; metric: InteractionMetric }
   | ({ kind: "word-cloud"; user: string } & WordCloudSelection)
-  | { kind: "year-review"; user: string; end: string }
+  | { kind: "year-review"; user: string; end: string; chapterQuery?: string }
   | ({ kind: "top-casters" } & CasterSelection & { metric: NonNullable<CasterSelection["metric"]> });
 type MintInput = { user: string; period: string; end: string } | SnapshotMint;
 type ActionsProps = ({ activity: Activity; snapshot?: never } | { snapshot: SnapshotMint; activity?: never }) & {
@@ -67,7 +67,7 @@ const mintLabels = {
   friendship: "Mint Friendship NFT",
   interactions: "Mint Top Interactions NFT",
   "word-cloud": "Mint Word Cloud NFT",
-  "year-review": "Mint square recap NFT",
+  "year-review": "Mint my 2026 as an NFT",
   followers: "Mint Followers NFT",
   "follow-timeline": "Mint Follow Timeline NFT",
   "top-casters": "Mint Top Casters NFT",
@@ -95,6 +95,7 @@ function Actions({ activity, snapshot, disabled, autoMint, prepareReview }: Acti
   const [availableWallets, setAvailableWallets] = useState<Connector[]>([]);
   const [token, setToken] = useState<string | null>(null);
   const [previewFailed, setPreviewFailed] = useState(false);
+  const chapterMint = snapshot?.kind === "year-review" && !!snapshot.chapterQuery;
   const guard = useRef(false);
   const previousFocus = useRef<HTMLElement | null>(null);
   const initialMint = useRef(
@@ -426,17 +427,30 @@ function Actions({ activity, snapshot, disabled, autoMint, prepareReview }: Acti
       {!autoMint && (
         <div className="onchain-actions" data-testid="onchain-actions">
           <button className="mint-button" data-testid="mint-nft" disabled={disabled} onClick={() => open("mint")}>
-            {pendingNFT ? "Finish NFT upload" : snapshot ? mintLabels[snapshot.kind] : "Mint my activity NFT"}{" "}
+            {pendingNFT
+              ? "Finish NFT upload"
+              : chapterMint
+                ? "Mint this chapter"
+                : snapshot
+                  ? mintLabels[snapshot.kind]
+                  : "Mint my activity NFT"}{" "}
             <span>
               <NumberText>{pendingNFT ? "No new mint fee" : "0.001 ETH ↗"}</NumberText>
             </span>
           </button>
-          <button className="coffee-button" data-testid="buy-coffee" disabled={disabled} onClick={() => open("coffee")}>
-            ☕ Buy @nikolaii.eth a coffee{" "}
-            <span>
-              <NumberText>2 USDC</NumberText>
-            </span>
-          </button>
+          {!chapterMint && (
+            <button
+              className="coffee-button"
+              data-testid="buy-coffee"
+              disabled={disabled}
+              onClick={() => open("coffee")}
+            >
+              ☕ Buy @nikolaii.eth a coffee{" "}
+              <span>
+                <NumberText>2 USDC</NumberText>
+              </span>
+            </button>
+          )}
         </div>
       )}
       {selection &&
@@ -473,7 +487,9 @@ function Actions({ activity, snapshot, disabled, autoMint, prepareReview }: Acti
                     ? selection.resume
                       ? "Finish NFT upload"
                       : "kind" in selection.input
-                        ? mintLabels[selection.input.kind]
+                        ? chapterMint
+                          ? "Mint this chapter"
+                          : mintLabels[selection.input.kind]
                         : "Keep this year forever"
                     : "A coffee for the creator"}
                 </h2>

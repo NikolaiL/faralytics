@@ -2,7 +2,7 @@ import { InputError } from "~~/lib/activity";
 import { resolveAccount } from "~~/lib/data";
 import { yearReviewEnd, yearReviewPath, type ReviewUpdate } from "~~/lib/year-review";
 import { unlockYearReview, yearReviewAccess } from "~~/lib/year-review-access";
-import { readGlobalReviewPosts, readYearReview } from "~~/lib/year-review-data";
+import { readChannelsWithRanks, readGlobalReviewPosts, readYearReview } from "~~/lib/year-review-data";
 import { protectedYearReviewSharePath } from "~~/lib/year-review-share";
 import { reportServerError, withErrorReporting } from "~~/utils/reportServerError";
 
@@ -39,6 +39,12 @@ export const GET = withErrorReporting("/api/year-in-review", async (request) => 
       );
     }
     const fid = await resolveAccount(params.get("user") || params.get("fid") || "");
+    if (params.get("part") === "channels") {
+      const cutoff = yearReviewEnd(params.get("end"));
+      return Response.json(await readChannelsWithRanks(fid, cutoff), {
+        headers: { "Cache-Control": "private, no-store" },
+      });
+    }
     if (params.get("stream") === "1") {
       const encoder = new TextEncoder();
       let cancelled = false;

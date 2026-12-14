@@ -16,41 +16,45 @@ See the [visual plan and research](YEAR_IN_REVIEW_VISUAL_PLAN.md) for the design
 
 ## Chapters and interaction
 
-The review has seven content chapters and a finale.
+The review has seven content chapters and a finale. Personalized chapters and artwork use the reviewed account’s first-person perspective. Keep titles and follow labels in `sectionNames` and `reviewConnectionStats` in `lib/year-review.ts`, since the rank lookup also uses the follow labels. The generic invitation still addresses the visitor.
 
 | Chapter | Contents |
 | --- | --- |
-| What you did | Choose original casts, replies, recasts or likes sent. Group by Month, Hour or Weekday. Tap any spoke to inspect its count. |
-| Your activity | Filter by action type, then choose a month to see active days and the busiest date. The header shows the annual active-day percentage and longest streak for that filter. The active-day rank applies only to All actions. |
+| What I did | Choose original casts, replies, recasts or likes sent. Group by Month, Hour or Weekday. Tap any spoke to inspect its count. |
+| My activity | Filter by action type, then choose a month to see active days and the busiest date. The header shows the annual active-day percentage and longest streak for that filter. The active-day rank applies only to All actions. |
 | How people responded | The response clock shows likes, replies, recasts and distinct people by Month, Hour or Weekday. Mix shows the ring and response shares. A full-width Most engaged post shows text, UTC posting time, interaction count and a cast link. On mobile the link uses a single external-link icon with a 44px tap target and an accessible label. Desktop retains the visible label. |
-| How you’ve connected | Compare follow and unfollow counts in both directions on a shared scale. Hatching marks unfollows. |
-| Your channels | Show only posts in recognized channels, with the total, channel count, five most used channels and posts in other channels. Keep main-feed and unmatched counts internal. |
-| Your words | Word cloud with up to 40 words. |
-| The Magnificent Seven | Up to seven peers ranked by `min(sent, received)`. Each portrait is paired with sent and received counts, two small bars and the mutual score. |
-| Your 2026, captured. | Farcaster, X and NFT previews, sharing and, when enabled, mint and coffee controls. “Here’s to 2027!” closes the recap. |
+| How I connected | Compare follow and unfollow counts in both directions on a shared scale. Hatching marks unfollows. Tap a count to see the matching people, newest first. |
+| My Channels | Show only posts in recognized channels, with the total, channel count, five most used channels and posts in other channels. Keep main-feed and unmatched counts internal. |
+| My words | Word cloud with up to 40 words. |
+| My Magnificent Seven | Up to seven peers ranked by `min(sent, received)`. Each portrait is paired with sent and received counts, two small bars and the mutual score. |
+| Share my recap | The arrow becomes a Christmas tree above “Happy New Year! 2027”. Full recap sharing, minting and coffee controls sit underneath. |
 
-The loaded review fills the dynamic viewport. Previous and Next stay below the chapter and above the mobile app menu. A progress strip and a page counter or numbered buttons track position. Keyboard arrows outside editable controls and horizontal swipes navigate between chapters. Changes focus the new heading. Changing accounts resets the chapter and cancels obsolete requests. Only the finale offers sharing, minting and coffee. The info button beside the year opens the data coverage disclosure.
+The loaded review fills the dynamic viewport. Previous and Next stay below the chapter and above the mobile app menu. A progress strip and a page counter or numbered buttons track position. Keyboard arrows outside editable controls and horizontal swipes navigate between chapters. Changes focus the new heading. Changing accounts resets the chapter and cancels obsolete requests. Each populated chapter has a Share & mint action. The finale keeps the entire recap and the coffee action. The info button beside the year opens the data coverage disclosure.
 
 The chapter uses container queries to adapt to the available space after safe areas, the header, shared navigation and pager. Long posts and oversized content can scroll inside the chapter without moving the controls.
 
-The calendar uses `data.days` from the outgoing query. The twelve Sunday-first calendars use the same logarithmic color scale based on the busiest day in the year. Default to all outgoing actions. Offer recorded types only. Posts are original casts, and follows count actions here. The connection chapter counts distinct people. Outline dates beyond the cutoff and disable future months. Start on the month with the most actions, taking the earlier month for ties. Tapping or focusing a month updates its active days, elapsed days and peak date. Swiping over a calendar still navigates between chapters. Divide active days by the inclusive day count from January 1 to the cutoff and round to at most one decimal place. Drop “so far” at December 31. When there is no activity, show an empty state.
+The calendar uses `data.days` from the outgoing query. The twelve Sunday-first calendars use the same logarithmic color scale based on the busiest day in the year. Default to all outgoing actions. Offer recorded types only. Posts are original casts, and follows count actions here. The connection chapter counts distinct people. Outline dates beyond the cutoff and disable future months. Start on the month with the most actions, taking the earlier month for ties. Selecting a month updates its active days, elapsed days and peak date. Swiping over a calendar still navigates between chapters. Divide active days by the inclusive day count from January 1 to the cutoff and round to at most one decimal place. Drop “so far” at December 31. When there is no activity, show an empty state.
 
 ## Design and motion
 
-The eight interactive chapters alternate dark and light palettes. The shared navigation, arrow logo and static exports retain Faralytics branding. Chapter art follows the data, with a seeded sky for the account and a fixed visual theme per chapter so backtracking stays predictable.
+The eight interactive chapters alternate dark and light palettes. The shared navigation, arrow logo and static exports retain Faralytics branding. Chapter art follows the data, with a seeded sky for the account and a fixed visual theme per chapter so backtracking stays predictable. The web page and Farcaster, X and NFT chapter exports share the gradient, ink and accent colors in `lib/review-theme.ts`. The static SVG in `components/ReviewSky.tsx` reuses the web pattern and seeded stars, scaling them to each aspect ratio. Chapter images use the monochrome OgLogo variant in the chapter accent color. Only the arrow pixels and wordmark appear, directly on the chapter background. The full recap retains its own design.
 
 | Chapter | Palette and motion |
 | --- | --- |
-| What you did | Violet and citron. Spokes made of heatmap cells grow clockwise. The selected period and its exact count appear in the center. |
-| Your activity | Mint and lavender. A check mark draws onto a calendar as the months appear in order. |
+| What I did | Violet and citron. Spokes made of heatmap cells grow clockwise. The selected period and its exact count appear in the center. |
+| My activity | Mint and lavender. A check mark draws onto a calendar as the months appear in order. |
 | How people responded | Coral and plum. A heart lifts from an envelope, the clock fills with square cells, and the featured post settles into place. |
-| How you’ve connected | Midnight, teal and mint. The two directions enter from opposite sides and glasses clink. |
-| Your channels | Tangerine and gold. Ornaments swing and ranked bars grow in sequence. |
-| Your words | Plum with multicolor lettering. The canvas reveals the most frequent words first over 1.15 seconds. |
-| The Magnificent Seven | Periwinkle and sky blue. Seven stars connect as the portraits appear. |
-| Finale | Violet with citron lettering, rotating rays and fireworks. |
+| How I connected | Midnight, teal and mint. The two directions enter from opposite sides and glasses clink. |
+| My Channels | Tangerine and gold. Ornaments swing and ranked bars grow in sequence. |
+| My words | Plum with multicolor lettering. The canvas reveals the most frequent words first over 1.15 seconds. |
+| My Magnificent Seven | Periwinkle and sky blue. Seven stars connect as the portraits appear. |
+| Finale | Violet with citron lettering, rotating rays and a single play of the arrow-to-tree animation. |
 
 The chapter entry direction follows Previous and Next. All decorative animation respects reduced motion. The optional `recap` flag on `WordCloudCanvas` controls only the review's reveal and palette. The standalone Time Machine keeps its own behavior.
+
+### Connection lists
+
+`GET /api/year-in-review/connections` requires interactive access. Pass the resolved FID, completed UTC cutoff and one of `followed`, `unfollowed`, `followedYou` or `unfollowedYou`. The first two use the actor index and the last two use the recipient index. Group by peer before paginating, with the latest timestamp for each matching action in the review period. These are historical events. One person may appear in both the followed and unfollowed lists. Return 30 records per page with a descending Unix-second and UInt64 FID cursor. The dialog links to Farcaster profiles and uses the timeline timestamp toggle for exact UTC dates.
 
 ### Interactive charts
 
@@ -95,7 +99,9 @@ The rejected zoom-in/zoom-out treatment is not the intended effect.
 | Magnificent Seven | Shared `interactionEventsSql` combines outgoing reply/mention/reaction/follow actions, received actions and incoming mentions. Includes unlike/unrecast/unfollow actions as well as positive actions. Deduplicate `(peer, timestamp, hash, direction)`, exclude self/zero peers, filter to the year, rank by the smaller direction count and retain seven with a positive mutual score. A reply that also mentions its recipient counts once for that peer. |
 | Coverage | `farcaster.dataset_status`, with an incomplete-history fallback if unavailable. |
 
-The channel directory has a one-day in-memory cache per warm server instance, a shared in-flight fetch, a six-second timeout and a 16 MB response limit. An optional channel failure leaves the rest of the review usable. Avatar thumbnails are cached separately for 900 seconds.
+Channel parent rows are cached for 15 minutes per FID and UTC cutoff. A failed ClickHouse read gets one retry. Only successful rows enter the cache. The Farcaster directory uses a compact, compressed daily Next.js data cache entry. Each warm instance shares one in-flight read, reuses the decoded index for 15 minutes and keeps the last good index if refresh fails, checking again after one minute. The upstream request has a 9.5-second timeout and a 16 MB response limit. Reviews without nonempty parent URLs skip the directory. Channel ranks are optional and cached independently for one hour. Avatar thumbnails are cached separately for 900 seconds.
+
+If channel data is unavailable, the stream can still finish the rest of the review. The **Retry channels** button requests only `/api/year-in-review?part=channels&user=<fid>&end=<completed UTC day>` using the same access checks and cutoff as the open recap. A valid zero-channel result is distinct from an outage. Never cache the stream's `channels: null` fallback.
 
 ### Progressive loading
 
@@ -107,12 +113,12 @@ The profile/activity/coverage, received/follow counts, word/peer and channel gro
 
 All eight chapters and all three artwork formats use the same server-side review data. Only the numeric rank is displayed. The two social formats show three positions. The square NFT shows activity, responses, follows and the leading channel's posting rank when available. Zero scores and mismatched or missing ranking results omit the label.
 
-- [005_top_casters.sql](db/clickhouse/005_top_casters.sql) supplies hourly `farcaster.top_casters_daily` rows. Sum by FID from January 1 through the last complete UTC day. For positive scores, order by descending score then ascending numeric FID, matching Top Casters. SQL slots 1–7 are original casts, replies sent, recasts sent, likes sent, replies received, recasts received and likes received. Slot 8 combines original casts and replies for Your words. Slot 9 shows mentions received on The Magnificent Seven, independently of the peer list and its mutual scores.
+- [005_top_casters.sql](db/clickhouse/005_top_casters.sql) supplies hourly `farcaster.top_casters_daily` rows. Sum by FID from January 1 through the last complete UTC day. For positive scores, order by descending score then ascending numeric FID, matching Top Casters. SQL slots 1–7 are original casts, replies sent, recasts sent, likes sent, replies received, recasts received and likes received. Slot 8 combines original casts and replies for My words. Slot 9 shows mentions received on The Magnificent Seven, independently of the peer list and its mutual scores.
 - [008_unique_follow_counts.sql](db/clickhouse/008_unique_follow_counts.sql) supplies slots 10–13 for distinct people followed, unfollowed, following the subject and unfollowing the subject. Refresh runs daily at 00:01 UTC. Use the exact year and cutoff. Older cutoffs and the window before refresh can still show figures without their ranks.
 - Existing API responses retain the computed percentile fields for compatibility. The denominator `N` is the number of distinct accounts with any outgoing activity during the review period. Read the daily table in [004_year_review_ratings.sql](db/clickhouse/004_year_review_ratings.sql), supplemented by days beyond its last snapshot from `snapchain.action_messages FINAL`. This covers the daily 02:00 UTC refresh gap. The old eight-score and histogram snapshots have different response definitions and are no longer used by the recap.
 - Active days and distinct responders use frequency tables cached per cutoff for one hour. Equal scores share the first position and the Top percentage includes all ties. Count unique responding FIDs over the full period. Summing daily distinct counts would double-count people.
 - Each top channel shows the subject’s position among authors posting original casts in that channel. The query matches directory URLs by SHA-256 digest and checks the channel score before showing the position. No network-wide percentile is attached to channel ranks.
-- The best rank from What you did and How people responded provides context when a later content chapter lacks its own eligible score. The finale omits this line.
+- The best rank from What I did and How people responded provides context when a later content chapter lacks its own eligible score. The finale omits this line.
 
 ## Mention pipeline and materialized-view decisions
 
@@ -160,9 +166,24 @@ The Farcaster desktop composer decodes the text parameter a second time. In `yea
 
 ## Recap artwork and minting
 
-The finale offers three labeled previews. The two social images come from `prepareYearReviewOg`. The NFT artwork comes from `prepareYearReviewSquare`. All use the same profile, daily cutoff, matched ratings and visual seed.
+### Sharing and minting a single chapter
 
-Tapping a loaded preview opens a modal gallery at that format, sized to the available viewport with the full image visible. Swipe horizontally, use Previous and Next, or press the arrow keys to cycle through eligible formats. Tap the artwork to toggle the controls. Close or Escape returns focus to the finale with the last viewed format selected. Keep gallery gestures isolated from chapter navigation. Use the same preparation promise for the NFT preview, gallery and mint flow.
+Each of the seven data chapters opens its own preview gallery. The NFT confirmation flow is shared with the finale. The pager shows the share icon alone on mobile and adds the Share & mint label on desktop. The accessible name remains available at every width. Back to chapter preserves the choices. The zoomed calendar also lets you share the selected month directly. Full year clears the month. The action is disabled for empty lists or while their data loads.
+
+- Use `chapter=outgoing|activity|responses|connections|channels|words|people`. A link without a chapter retains the complete recap card.
+- Outgoing and responses accept a `metric`, a `view` of `month`, `weekday` or `hour`, and an optional `slot`. January and Monday are 1, midnight UTC is 0. Share links include the highlighted slot even for an automatically selected peak. The response ring uses `view=mix`. Activity uses the calendar action as the metric and `view=year` or `view=month&slot=6` for June.
+- `lib/review-selection.ts` validates and serializes these choices for the page, Farcaster launch, both image routes and NFT preparation. Only the owner’s Farcaster people share tags the Magnificent Seven. X keeps its own creator credits.
+- `components/ChapterArtwork.tsx` renders a focused 1200×800 Farcaster image, 1200×600 X image or 1200×1200 NFT. The client adds `chapterQuery` to the existing year-review preparation request. The server resolves the data, creates the artwork and records the selection, cutoff and relevant series in the immutable metadata. The landing page stays live. Cached response, connection, word and mutual queries are separate so a chapter can skip unrelated work.
+
+### Complete recap
+
+The finale uses an accessible heading without visible title text. The transparent, silent 320 × 360 animation in `public/review-tree.webp` includes headroom for the star’s halo. The reduced-motion source is `public/review-tree-still.webp`. Show the tree as soon as the user reaches the finale, even if the last data sections are still streaming. The tree is only for the interactive finale.
+
+The client keeps one timestamped share path per lookup. Once the stream completes and the viewer has moved beyond the first chapter, send a low-priority HEAD request for the complete Farcaster image. Warm X in the last two chapters. Skip these requests on Save-Data and 2G connections. HEAD runs the image handler without transferring the PNG. The handler checks access and signatures before reading the five-minute rendered PNG cache keyed by FID, end day and format. Individual chapters still render on demand. Keep native and web composer launches inside the user gesture. Prepare the full NFT on mint intent only.
+
+The two social images come from `prepareYearReviewOg`. The NFT artwork comes from `prepareYearReviewSquare`. All use the same profile, daily cutoff, matched ratings and visual seed.
+
+In chapter exports, tapping a loaded preview opens a modal gallery at that format, sized to the available viewport with the full image visible. Swipe horizontally, use Previous and Next, or press the arrow keys to cycle through eligible formats. Tap the artwork to toggle the controls. Close or Escape returns focus to the chapter preview with the last viewed format selected. Keep gallery gestures isolated from chapter navigation. Use the same preparation promise for the NFT preview, gallery and mint flow.
 
 All three previews show a centered spinner above “Generating recap image…” until the image loads or a retry prompt appears. The spinner stays still when reduced motion is enabled.
 
@@ -172,7 +193,7 @@ All three previews show a centered spinner above “Generating recap image…”
 - The canvas and artwork select the same first 40 words via `cloudCanvasWordLimit`. Positions can differ with browser and server font measurements.
 - The footer timestamp is the UTC render time. The data cutoff is carried in the request and metadata.
 
-`OnchainActions` uses snapshot `{ kind: "year-review", user: fid, end }` and the label **Mint full recap NFT**. The existing Base collection is reused; no new review contract is needed. Mint fee is **0.001 ETH** plus wallet network fees. Coffee is **2 USDC**, using native Farcaster send money where supported and the existing browser wallet path otherwise. Existing shared confirmation/confetti behavior applies.
+`OnchainActions` uses snapshot `{ kind: "year-review", user: fid, end }` and the label **Mint my 2026 as an NFT**. The existing Base collection is reused; no new review contract is needed. Mint fee is **0.001 ETH** plus wallet network fees. Coffee is **2 USDC**, using native Farcaster send money where supported and the existing browser wallet path otherwise. Existing shared confirmation/confetti behavior applies.
 
 Contract owner/fee and coffee recipient: `0x8D6230427a37986D25Fe4D5B3d0aaEF1b924fEd6`. See [README.md](README.md) for deployed collection and wallet/storage details.
 
@@ -189,7 +210,7 @@ Run `node scripts/preview-year-review-square.cjs 366713 37` against a local artw
 | `packages/nextjs/components/ReviewMotif.tsx` | Animated inline New Year illustrations for the seven data chapters. |
 | `packages/nextjs/components/ReviewSky.tsx` | Decorative SVG scenes and deterministic particles for the intro and eight chapters. |
 | `packages/nextjs/components/YearReviewChapters.tsx` | Monthly activity calendars, channels and people. |
-| `packages/nextjs/components/YearReviewFinale.tsx` | Three previews and shared NFT preparation. |
+| `packages/nextjs/components/YearReviewFinale.tsx` | Tree finale, chapter previews and shared NFT preparation. |
 | `packages/nextjs/components/YearReviewFireworks.tsx` | Deterministic scenes and optional burst particles. |
 | `packages/nextjs/styles/year-review.css` | Responsive cards, pager, rank strip, fireworks animation and reduced-motion rules. |
 | `packages/nextjs/lib/year-review.ts` | Edition, UTC cutoff validation, data types, section labels, share copy and paths. |
@@ -243,7 +264,7 @@ CLICKHOUSE_BIN=/path/to/clickhouse bash db/clickhouse/test-unique-follow-counts.
 
 The ClickHouse fixtures use isolated databases and cover duplicates/versions, removals, late arrivals, mention exclusions, score/cohort semantics and histogram rankings. They require a native ClickHouse binary; no app dependency should be added for them.
 
-Browser regression checks use the globally installed Playwright: narrow/mobile and desktop layouts; password unlock in normal and Farcaster iframe contexts; chapter navigation/focus; count/rating animations and reduced motion; missing/old-cutoff ranks; native/web share text; unauthenticated signed-link metadata and both PNG sizes; word cloud, top-post timestamp, final image preview and NFT preparation size. Do not perform real mint/tip transactions as a routine check.
+Browser regression checks use the globally installed Playwright: narrow/mobile and desktop layouts; password unlock in normal and Farcaster iframe contexts; chapter navigation/focus; count/rating animations and reduced motion; missing/old-cutoff ranks; native/web share text; unauthenticated signed-link metadata and both PNG sizes; word cloud, top-post timestamp, final tree and reduced-motion artwork, connection lists, share image warming and NFT preparation size. Do not perform real mint/tip transactions as a routine check.
 
 Production deployment uses the existing ViniApp team/project and **local prebuilt** workflow:
 

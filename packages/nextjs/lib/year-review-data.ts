@@ -12,6 +12,7 @@ import {
   type ClockRow,
   type SentMetric,
 } from "~~/lib/review-charts";
+import type { Chapter } from "~~/lib/review-selection";
 import { query } from "~~/lib/clickhouse";
 import { loadProfiles } from "~~/lib/profile-data";
 import { readWordCounts } from "~~/lib/word-cloud-data";
@@ -21,6 +22,7 @@ import {
   matchedReviewRatings,
   type YearReview,
   type ReviewUpdate,
+  type ReviewResult,
   type GlobalReviewPost,
   frequencyRating,
   type ReviewFrequency,
@@ -42,19 +44,9 @@ import {
   yearReviewGlobalPostsSql,
   yearReviewReceivedSql,
 } from "~~/lib/year-review-queries";
-import { summarizeChannels, type ChannelPosts } from "~~/lib/year-review-channels";
+import { summarizeChannels, type Channel, type ChannelPosts } from "~~/lib/year-review-channels";
 import { channelDirectory } from "~~/lib/year-review-directory";
 import { reportServerError } from "~~/utils/reportServerError";
-
-async function readChannels(params: Record<string, string>) {
-  try {
-    const rows = await query<ChannelPosts>(yearReviewChannelsSql, params, { timeoutMs: 5000 });
-    return summarizeChannels(rows, rows.some((row) => row.parent_url) ? await channelDirectory() : new Map());
-  } catch (error) {
-    reportServerError(error, "/api/year-in-review/channels");
-    return null;
-  }
-}
 
 type Mutual = { fid: string; sent: number; received: number; mutual: number };
 
@@ -120,12 +112,29 @@ const readChannelRanks = unstable_cache(
   { revalidate: 3600 },
 );
 
-async function rankedChannels(params: Record<string, string>) {
-  const channels = await readChannels(params);
-  if (!channels?.top.length) return { channels };
-  const directory = await channelDirectory();
+// Cache successful parent rows independently of the directory and rankings.
+// Throw on failed reads so a transient error cannot replace good cache data.
+const channelParents = unstable_cache(
+  async (fid: string, end: string) => {
+    const params = { fid, ...paramsFor(end) };
+    try {
+      return await query<ChannelPosts>(yearReviewChannelsSql, params, { timeoutMs: 5000 });
+    } catch {
+      // Retry once, after the other concurrent review queries have had time to finish.
+      return query<ChannelPosts>(yearReviewChannelsSql, params, { timeoutMs: 7500 });
+    }
+  },
+  ["year-review-channel-parents-v2"],
+  { revalidate: 900 },
+);
+
+export async function readChannelsWithRanks(fid: string, end: string) {
+  const parents = await channelParents(fid, end);
+  const directory = parents.some((row) => row.parent_url) ? await channelDirectory() : new Map<string, Channel>();
+  const channels = summarizeChannels(parents, directory);
+  if (!channels.top.length) return { channels };
   const urls = [...directory].filter(([, c]) => channels.top.some((row) => row.id === c.id)).map(([url]) => url);
-  const rows = await optionalRows(readChannelRanks(params.fid, params.end, urls), "channel-ranks");
+  const rows = await optionalRows(readChannelRanks(fid, end, urls), "channel-ranks");
   const channelRanks: Record<string, number> = {};
   for (const row of rows) {
     const id = directory.get(urls[Number(row.channel) - 1])?.id;
@@ -210,17 +219,18 @@ const readReviewCore = unstable_cache(
   { revalidate: 900 },
 );
 
-const readReviewCounts = unstable_cache(
+const readResponses = unstable_cache(
+  async (fid: string, end: string) =>
+    splitResponseRows(await query<ResponseClockRow>(yearReviewReceivedSql, { fid, ...paramsFor(end) }), end),
+  ["year-review-responses-v1"],
+  { revalidate: 900 },
+);
+const readConnections = unstable_cache(
   async (fid: string, end: string) => {
-    const params = { fid, ...paramsFor(end) };
-    const [rows, follows] = await Promise.all([
-      query<ResponseClockRow>(yearReviewReceivedSql, params),
-      loadFollows(params),
-    ]);
+    const follows = await loadFollows({ fid, ...paramsFor(end) });
     const incoming = follows.find(({ direction }) => direction === "in");
     const outgoing = follows.find(({ direction }) => direction === "out");
     return {
-      ...splitResponseRows(rows, end),
       follows: {
         followed: Number(outgoing?.follows ?? 0),
         unfollowed: Number(outgoing?.unfollows ?? 0),
@@ -229,26 +239,33 @@ const readReviewCounts = unstable_cache(
       },
     };
   },
-  ["year-review-counts-v2"],
+  ["year-review-connections-v1"],
   { revalidate: 900 },
 );
 
-const readReviewExtras = unstable_cache(
+async function readReviewCounts(fid: string, end: string) {
+  const [responses, connections] = await Promise.all([readResponses(fid, end), readConnections(fid, end)]);
+  return { ...responses, ...connections };
+}
+const readReviewWords = unstable_cache(
   async (fid: string, end: string) => {
-    const params = { fid, ...paramsFor(end) };
     const startSecond = utcDate(yearReviewStart).getTime() / 1000 - farcasterEpoch;
     const lastSecond = utcDate(end).getTime() / 1000 - farcasterEpoch + 86399;
-    const [[words], peers] = await Promise.all([
-      readWordCounts(fid, startSecond, [lastSecond]),
-      query<Mutual>(yearReviewMutualSql, params, { timeoutMs: 30000 }),
-    ]);
+    const [words] = await readWordCounts(fid, startSecond, [lastSecond]);
+    return { words: words.words };
+  },
+  ["year-review-words-v1"],
+  { revalidate: 900 },
+);
+const readReviewMutual = unstable_cache(
+  async (fid: string, end: string) => {
+    const peers = await query<Mutual>(yearReviewMutualSql, { fid, ...paramsFor(end) }, { timeoutMs: 30000 });
     const peerProfiles = await loadProfiles(
       peers.map(({ fid }) => fid),
       6000,
     ).catch(() => []);
     const profilesByFid = new Map(peerProfiles.map((item) => [item.fid, item]));
     return {
-      words: words.words,
       mutual: peers.map((peer) => ({
         profile: profilesByFid.get(peer.fid) ?? { fid: peer.fid, username: null, display_name: null },
         sent: Number(peer.sent),
@@ -257,16 +274,14 @@ const readReviewExtras = unstable_cache(
       })),
     };
   },
-  ["year-review-extras-v1"],
+  ["year-review-mutual-v1"],
   { revalidate: 900 },
 );
 
-const readChannelsWithRanks = unstable_cache(
-  (fid: string, end: string) => rankedChannels({ fid, ...paramsFor(end) }),
-  ["year-review-channels-v1"],
-  { revalidate: 900 },
-);
-
+async function readReviewExtras(fid: string, end: string) {
+  const [words, people] = await Promise.all([readReviewWords(fid, end), readReviewMutual(fid, end)]);
+  return { ...words, ...people };
+}
 type PostScore = { cast_hash: string; interactions: number };
 const readTopPost = unstable_cache(
   async (fid: string, end: string): Promise<YearReview["topPost"]> => {
@@ -341,7 +356,13 @@ export async function readYearReview(
     progress?.({ part: "ratings", data: { ratings, mentionsReceived } });
     return { ratings, mentionsReceived, population };
   });
-  const channels = Promise.all([initial, readChannelsWithRanks(fid, end)]).then(([, result]) => {
+  // Only the complete recap may degrade gracefully. Direct chapter requests
+  // must fail visibly rather than generate artwork with an empty chart.
+  const optionalChannels = readChannelsWithRanks(fid, end).catch((error) => {
+    reportServerError(error, "/api/year-in-review/channels");
+    return { channels: null };
+  });
+  const channels = Promise.all([initial, optionalChannels]).then(([, result]) => {
     progress?.({ part: "channels", data: result });
     return result;
   });
@@ -414,3 +435,49 @@ export const readGlobalReviewPosts = unstable_cache(
   ["year-review-global-posts-v1"],
   { revalidate: 900 },
 );
+
+// Export only the series needed by this chapter. Full recap metadata stays unchanged.
+export async function readReviewChapter(fid: string, end: string, chapter: Chapter) {
+  const loaders = {
+    responses: readResponses,
+    connections: readConnections,
+    words: readReviewWords,
+    people: readReviewMutual,
+    channels: readChannelsWithRanks,
+  };
+  const rankLoader =
+    chapter === "connections"
+      ? readFollowRanks
+      : chapter === "outgoing" || chapter === "responses"
+        ? readYearReviewRatings
+        : null;
+  const [core, details, ranks, calendar] = await Promise.all([
+    readReviewCore(fid, end),
+    chapter === "activity" || chapter === "outgoing" ? null : loaders[chapter](fid, end),
+    rankLoader ? optionalRows(rankLoader(fid, end), "ratings") : [],
+    rankLoader ? optionalRows(readCalendar(end), "calendar-ranks") : [],
+  ]);
+  const data: ReviewResult = {
+    profile: core.profile,
+    end,
+    activity: core.activity,
+    coverage: core.coverage,
+    days: chapter === "activity" ? core.days : [],
+    channels: null,
+    topPost: null,
+    mutual: [],
+    words: [],
+    received: { likes: 0, replies: 0, recasts: 0, people: 0 },
+    follows: { followed: 0, unfollowed: 0, followedYou: 0, unfollowedYou: 0 },
+    ...(chapter === "outgoing" ? { months: core.months, hours: core.hours, weekdays: core.weekdays } : {}),
+    ...(chapter === "activity" ? { dailyByType: core.dailyByType } : {}),
+    ...details,
+  };
+  if (ranks.length)
+    data.ratings = matchedReviewRatings(
+      data,
+      ranks,
+      calendar.reduce((n, r) => n + r.accounts, 0),
+    );
+  return data;
+}

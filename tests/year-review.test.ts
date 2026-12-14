@@ -5,6 +5,7 @@ import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { runInNewContext } from "node:vm";
 import * as sql from "../packages/nextjs/lib/year-review-queries.ts";
+import * as selections from "../packages/nextjs/lib/review-selection.ts";
 import * as review from "../packages/nextjs/lib/year-review.ts";
 import * as activity from "../packages/nextjs/lib/activity.ts";
 import * as cloudLayout from "../packages/nextjs/lib/word-cloud-layout.ts";
@@ -28,15 +29,15 @@ test("year review uses complete UTC days and stops at the end of 2026", () => {
 
 const require = createRequire(new URL("../packages/nextjs/package.json", import.meta.url));
 const ts = require("typescript");
-function moduleFrom(path: string, mocks: Record<string, unknown>, env: Record<string, string> = {}) {
+function moduleFrom(path: string, mocks: Record<string, unknown>, env: Record<string, string> = {}, globals: Record<string, unknown> = {}) {
   const code = ts.transpileModule(readFileSync(new URL(`../packages/nextjs/${path}`, import.meta.url), "utf8"), {
     compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX, target: ts.ScriptTarget.ES2022 },
   }).outputText;
   const module = { exports: {} as any };
   runInNewContext(code, {
-    module, exports: module.exports, Buffer, URL, URLSearchParams, Response, ReadableStream, TextEncoder,
+    module, exports: module.exports, Buffer, URL, URLSearchParams, Response, ReadableStream, TextEncoder, ...globals,
     process: { env: { YEAR_REVIEW_PASSWORD: "test password", YEAR_REVIEW_SHARE_SECRET: "test signing key", ...env } },
-    require: (id: string) => Object.hasOwn(mocks, id) ? mocks[id] : require(id),
+    require: (id: string) => id === "~~/lib/review-selection" ? selections : Object.hasOwn(mocks, id) ? mocks[id] : require(id),
   });
   return module.exports;
 }
@@ -58,6 +59,16 @@ test("public review needs no cookies or new signatures and embeds generic and pe
     "~~/styles/year-review.css": {}, "~~/components/YearReviewExplorer": {}, "~~/components/YearReviewFireworks": {},
     "~~/lib/year-review": review, "~~/lib/year-review-share": publicShares, "~~/lib/year-review-access": access,
   }, env);
+  const query = "chapter=outgoing&metric=likes&view=hour&slot=0";
+  const props = { searchParams: Promise.resolve({ user: "366713", ...Object.fromEntries(new URLSearchParams(query)) }) };
+  assert.equal((await page.default(props)).props.initialSection.chosen, 0);
+  const metadata = await page.generateMetadata(props);
+  const miniapp = JSON.parse(metadata.other["fc:miniapp"]);
+  for (const href of [miniapp.imageUrl, miniapp.button.action.url, metadata.twitter.images[0], metadata.openGraph.url]) {
+    const url = new URL(href);
+    assert.equal(url.searchParams.get("user"), "366713");
+    assert.equal(selections.sectionQuery(selections.readSectionQuery(url.search, "2026-12-12")!), query);
+  }
   for (const params of [{}, { fid: "366713" }, { user: "366713" }]) {
     const user = params.fid || params.user || null;
     const props = { searchParams: Promise.resolve(params) };
@@ -204,6 +215,8 @@ test("square artwork uses the Activity daily grid and masks dates after its cuto
   }
   visit(tree);
   assert.deepEqual(portraits, Array(8).fill(88));
+  assert.ok(text.includes("My Magnificent Seven"));
+  assert.ok(text.includes("People I interacted with most"));
   assert.ok(text.includes("#317"));
   assert.doesNotMatch(text.join(" "), /Top [0-9.]+%/);
   assert.ok(text.includes("Active days · 3.1%"));
@@ -270,7 +283,7 @@ test("Farcaster desktop can decode the recap percentage twice while X reads it o
   assert.equal(x.searchParams.get("url"), link);
 });
 
-test("What you did opens the recap without moving the eight ClickHouse rating positions", () => {
+test("What I did opens the recap without moving the eight ClickHouse rating positions", () => {
   const data: review.YearReview = {
     profile: { fid: "37", username: null, display_name: null }, end: "2026-12-11",
     activity: { casts: 10, replies: 20, recasts: 30, likes: 40, activeDays: 2, longestStreak: 1 },
@@ -280,7 +293,10 @@ test("What you did opens the recap without moving the eight ClickHouse rating po
   };
   const slides = review.yearReviewSections(data);
   assert.deepEqual(slides.map(s => s.kind), ["outgoing", "activity", "responses", "connections", "channels", "words", "people"]);
-  assert.equal(slides[0].title, "What you did");
+  assert.deepEqual(slides.map(s => s.title), [
+    "What I did", "My activity", "How people responded", "How I connected", "My Channels", "My words", "My Magnificent Seven",
+  ]);
+  for (const slide of slides) assert.equal(slide.title, review.sectionNames[slide.kind]);
   assert.equal(review.activeDayPercent({ ...data, end:"2026-01-02" }), "100%");
   assert.equal(review.activeDayPercent({ ...data, end:"2026-01-03" }), "66.7%");
   assert.equal(review.activeDayPercent({ ...data, end:"2026-12-31" }), "0.5%");
@@ -301,6 +317,84 @@ test("What you did opens the recap without moving the eight ClickHouse rating po
     "Likes received": { rank: 100, percentile: 99, topPercent: 0.101 },
     "Original casts": { rank: 102, percentile: 99, topPercent: 0.103 },
   })?.label, "Likes received");
+});
+
+test("channel reads recover independently after database, directory and ranking outages", async () => {
+  let parents = 0, directories = 0, ranks = 0;
+  const url = "https://farcaster.xyz/~/channel/dev";
+  const { readChannelsWithRanks } = moduleFrom("lib/year-review-data.ts", {
+    "server-only": {},
+    "next/cache": {
+      unstable_cache(fn: (...args: unknown[]) => Promise<unknown>) {
+        const entries = new Map();
+        return async (...args: unknown[]) => {
+          const key = JSON.stringify(args);
+          if (!entries.has(key)) entries.set(key, await fn(...args));
+          return entries.get(key);
+        };
+      },
+    },
+    "~~/lib/activity": activity, "~~/lib/avatar": {}, "~~/lib/review-charts": {},
+    "~~/lib/profile-data": {}, "~~/lib/word-cloud-data": {}, "~~/lib/word-cloud": {},
+    "~~/lib/year-review": review, "~~/lib/year-review-queries": sql,
+    "~~/lib/year-review-channels": await import("../packages/nextjs/lib/year-review-channels.ts"),
+    "~~/utils/reportServerError": { reportServerError() {} },
+    "~~/lib/clickhouse": {
+      async query(statement: string, { fid }: { fid: string }) {
+        if (statement === sql.yearReviewChannelsSql) {
+          if (++parents <= 2) throw new Error("Database timeout");
+          return [{ parent_url: fid === "37" ? "" : url, casts: 4 }];
+        }
+        assert.equal(statement, sql.yearReviewChannelRanksSql);
+        if (++ranks === 1) throw new Error("No rankings");
+        return [{ channel: 1, score: 4, rank: 9 }];
+      },
+    },
+    "~~/lib/year-review-directory": {
+      async channelDirectory() {
+        if (++directories === 1) throw new Error("Directory offline");
+        return new Map([[url, { id: "dev", imageUrl: null }]]);
+      },
+    },
+  });
+  const read = () => readChannelsWithRanks("366713", "2026-12-13");
+  await assert.rejects(read(), /Database timeout/);
+  assert.equal(parents, 2);
+  await assert.rejects(read(), /Directory offline/);
+  const partial = await read();
+  assert.equal(partial.channels.posts, 4);
+  assert.equal(partial.channelRanks.dev, undefined);
+  assert.equal((await read()).channelRanks.dev, 9);
+  assert.equal(parents, 3);
+  const mainOnly = await readChannelsWithRanks("37", "2026-12-13");
+  assert.equal(mainOnly.channels.count, 0);
+  assert.equal(mainOnly.channels.main, 4);
+  assert.equal(directories, 3);
+  assert.equal(ranks, 2);
+});
+
+test("concurrent recaps share a directory and retain its last good index on refresh failure", async () => {
+  let time = 0, calls = 0;
+  const url = "https://farcaster.xyz/~/channel/dev";
+  const { channelDirectory } = moduleFrom("lib/year-review-directory.ts", {
+    "server-only": {}, "next/cache": { unstable_cache: (fn: unknown) => fn },
+    "~~/lib/avatar-url": {}, "~~/utils/reportServerError": { reportServerError() {} },
+  }, {}, {
+    Date: { now: () => time }, AbortSignal,
+    async fetch() {
+      if (++calls !== 2) return new Response(null, { status: 503 });
+      return Response.json({ result: { channels: [{ url, id: "dev" }] } });
+    },
+  });
+  await assert.rejects(channelDirectory(), /unavailable/);
+  const [first, second] = await Promise.all([channelDirectory(), channelDirectory()]);
+  assert.equal(first.get(url).id, "dev");
+  assert.equal(first, second);
+  assert.equal(calls, 2);
+  time += 900001;
+  assert.equal(await channelDirectory(), first);
+  assert.equal(await channelDirectory(), first);
+  assert.equal(calls, 3);
 });
 
 test("channels resolve exact parent URLs, merge aliases and rank before limiting", async () => {
@@ -328,9 +422,9 @@ test("yearly ranks distinguish Top Casters positions, follow directions and exac
   } as review.YearReview;
   const rows = [30,17,5,2,1,3].map((score,i) => ({metric:i+8,score,rank:i+1}));
   const ratings = review.matchedReviewRatings(data,rows,100);
-  assert.deepEqual(Object.keys(ratings), ["Casts and replies","Mentions received","People you followed","People you unfollowed","People who followed you","People who unfollowed you"]);
-  assert.equal(ratings["People who followed you"].rank,5);
-  assert.equal(ratings["People who unfollowed you"].topPercent,6);
+  assert.deepEqual(Object.keys(ratings), ["Casts and replies","Mentions received","People I followed","People I unfollowed","People who followed me","People who unfollowed me"]);
+  assert.equal(ratings["People who followed me"].rank,5);
+  assert.equal(ratings["People who unfollowed me"].topPercent,6);
   assert.deepEqual(review.matchedReviewRatings(data,rows,0),{});
   const frequencies = [{score:10,accounts:4},{score:5,accounts:2}];
   assert.deepEqual(review.frequencyRating(5,frequencies,100),{rank:5,percentile:9400/99,topPercent:6});
@@ -396,5 +490,78 @@ test("stream returns the overview before the post, signals failure and isolates 
     const global = await route.GET({ nextUrl: new URL("https://example.com/api/year-in-review?global=1") });
     assert.equal(global.status, fail ? 404 : 200);
     if (!fail) assert.equal((await global.json()).posts[0].interactions, 22);
+  }
+});
+
+test("chapter links round-trip every view and reject inapplicable filters, duplicates and future months", () => {
+  const parse = (query: string) => selections.readSectionQuery(query, "2026-08-22");
+  for (const chapter of selections.chapters) {
+    const initial = selections.initialSection(chapter);
+    assert.deepEqual(parse(selections.sectionQuery(initial)), initial);
+  }
+  for (const query of [
+    "chapter=outgoing&metric=replies&view=hour&slot=0",
+    "chapter=responses&metric=people&view=weekday&slot=7",
+    "chapter=responses&view=mix",
+    "chapter=activity&metric=unlikes&view=year",
+    "chapter=activity&metric=casts&view=month&slot=1",
+  ]) assert.equal(selections.sectionQuery(parse(query)!), query);
+  for (const query of [
+    "chapter=bad", "chapter=activity&metric=__proto__", "chapter=words&slot=2",
+    "chapter=people&chapter=activity", "chapter=outgoing&view=mix", "chapter=responses&metric=casts",
+    "chapter=activity&view=month&slot=9", "chapter=outgoing&view=weekday&slot=0",
+    "chapter=outgoing&view=hour&slot=24", "chapter=responses&view=mix&slot=0",
+  ]) assert.throws(() => parse(query), /valid recap/);
+});
+test("only the owner's Farcaster people share tags their mutuals", () => {
+  const data = { profile: { fid:"37", username:"owner" }, mutual:[{profile:{username:"friend"}}] } as review.ReviewResult;
+  const section = selections.initialSection("people");
+  assert.match(selections.sectionText(data, section, "farcaster","37"), /@friend/);
+  assert.doesNotMatch(selections.sectionText(data, section, "farcaster","3"), /@friend/);
+  const x = selections.sectionText(data, section, "x","37");
+  assert.doesNotMatch(x, /@friend/);
+  assert.match(x, /@NikolaiLeb with @viniapp_xyz/);
+});
+
+test("chapter snapshots keep only the selected metric, month and UTC slot", () => {
+  const end = "2026-06-02";
+  const data = {
+    end,
+    activity: { likes: 27 },
+    hours: Array.from({length: 24}, (_, hour) => ({ likes: hour === 0 ? 7 : hour === 12 ? 20 : 0 })),
+    days: [{ day: "2026-05-31", actions: 50 }, { day: "2026-06-01", actions: 12 }],
+    dailyByType: { likes: [20, 7] },
+  } as review.ReviewResult;
+  const snapshot = (query: string) => selections.sectionSnapshot(data, selections.readSectionQuery(query, end)!);
+  const midnight = snapshot("chapter=outgoing&metric=likes&view=hour&slot=0");
+  assert.equal(midnight.value, 7);
+  assert.equal(midnight.caption, "00:00 UTC");
+  assert.equal(midnight.total, 27);
+  assert.equal(snapshot("chapter=outgoing&metric=likes&view=hour").value, 20);
+  const june = snapshot("chapter=activity&metric=likes&view=month&slot=6");
+  assert.deepEqual(june.days, [{ date: "2026-06-01", actions: 7 }, { date: "2026-06-02", actions: 0 }]);
+  assert.equal("dailyByType" in june, false);
+});
+
+test("review connection lists page over the latest action per distinct peer in both directions", async () => {
+  const connections = await import("../packages/nextjs/lib/review-connections.ts");
+  const before = "1767225601:18446744073709551615";
+  const params = new URLSearchParams({fid:"366713",end:"2026-01-01",before});
+  for (const kind of connections.connectionKinds) {
+    params.set("kind", kind);
+    const input = connections.connectionSelection(params);
+    assert.equal(input.before?.peer,"18446744073709551615");
+    const query = sql.reviewConnectionSql(kind.endsWith("You"), true);
+    assert.match(query, kind.endsWith("You") ? /received_actions FINAL PREWHERE recipient_fid/ : /action_messages_by_fid FINAL PREWHERE fid/);
+    assert.match(query,/max\(timestamp\)/);
+    assert.match(query,/GROUP BY peer_id[\s\S]*WHERE \(ts, peer_id\) </);
+    assert.match(query,/ORDER BY ts DESC, peer_id DESC/);
+    assert.match(query,/action_type = \{action:String\}/);
+    assert.doesNotMatch(sql.reviewConnectionSql(false,false),/\{ts:/);
+  }
+  for (const [key, value] of [["kind","unrecognized"],["fid","0"],["before","1767225601:0"],["before","1767225601:18446744073709551616"],["before","1767312000:3"],["before","no"]]) {
+    const invalid = new URLSearchParams(params);
+    invalid.set(key,value);
+    assert.throws(()=>connections.connectionSelection(invalid),activity.InputError);
   }
 });

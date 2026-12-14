@@ -93,8 +93,6 @@
 .year-review-people li:first-child strong{font-size:clamp(20px,3vw,30px)}
 .year-review-people li:first-child .year-review-person-score{font-size:36px}
 .year-review-finale{position:relative;isolation:isolate;background:radial-gradient(ellipse at 50% 12%,#382159,#15101c 72%)}
-.year-review-finale-fireworks{position:absolute;inset:0 0 auto;z-index:-1;display:grid;justify-items:center;pointer-events:none;opacity:.46}
-.year-review-finale-fireworks svg{display:block;width:min(85%,480px);height:auto}
 .year-review-finale h2,.review-best{text-align:center}
 .year-review-finale h2{color:var(--accent);font-size:clamp(28px,5vw,60px);font-weight:900}
 .review-best strong{color:var(--accent)}
@@ -113,7 +111,6 @@
 .year-review-actions .onchain-actions{grid-template-columns:1fr}
 .year-review-actions .onchain-actions button span span{display:inline}
 .year-review-actions .coffee-button{background:transparent}
-.year-review-actions .review-toast{color:var(--lilac);text-align:center;font-size:18px}
 @media(prefers-reduced-motion:no-preference){
 .review-body{animation:review-enter .5s cubic-bezier(.19,1,.3,1)}
 .review-channel-track i{animation:review-fill .65s ease-out}
@@ -221,23 +218,15 @@
 #review-coverage{margin:auto;width:min(330px,90vw);padding:20px;background:#21182b;color:var(--text);border:1px solid #765897;border-radius:14px;line-height:1.5}
 #review-coverage::backdrop{background:#0d0b1288}
 .year-review-panel[data-chapter]{
-  --tint:#7640cc40;--origin:80% 0%;--spacing:clamp(8px,2dvh,24px);
+  --spacing:clamp(8px,2dvh,24px);
   flex:1;min-height:0;display:grid;grid-template-rows:auto minmax(0,1fr) auto;
   grid-template-columns:minmax(0,1fr);gap:var(--spacing);padding:var(--spacing) clamp(12px,2.6vw,32px);
-  background:radial-gradient(ellipse at var(--origin),var(--tint),transparent 72%),linear-gradient(145deg,#1b1426,#110e18 75%);
 }
-.year-review-panel[data-chapter=responses]{--origin:0% 55%;--tint:#a34de333}
-.year-review-panel[data-chapter=connections]{--origin:90% 85%;--tint:#855dcd4d}
-.year-review-panel[data-chapter=channels]{--origin:25% 20%;--tint:#5951d33b}
-.year-review-panel[data-chapter=words]{--origin:50% 50%;--tint:#8952d445}
-.year-review-panel[data-chapter=people]{--origin:90% 20%;--tint:#6448de40}
-.year-review-panel[data-chapter=finale]{--origin:50% 0%;--tint:#9356ee50}
 .review-scene{container:scene / size;display:flex;flex-direction:column;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin}
 .review-body{flex:none;margin-block:auto}
 .review-body h2{display:flex;align-items:center;justify-content:space-between;gap:8px;text-wrap:balance;font-size:clamp(19px,min(7cqw,7cqh),52px);margin-bottom:clamp(6px,2cqh,20px)}
 .review-motif{width:clamp(55px,min(23cqw,22cqh),154px);color:var(--lilac);flex:none;filter:drop-shadow(0 0 12px #855dcd55)}
 .year-review-finale h2{justify-content:center}
-.year-review-finale-fireworks{max-height:100%;overflow:hidden}
 .review-body .review-best{margin:0 0 2cqh}
 .year-review-top-post blockquote{margin-bottom:0}
 .year-review-top-post-heading{padding-bottom:1.4cqh}
@@ -249,7 +238,6 @@
 .year-review-artwork[data-format=square]{max-width:60cqh}
 .year-review-artwork[data-format=x]{max-width:120cqh}
 .year-review-actions .share-actions.share-actions-below{margin:0}
-.year-review-actions .review-toast{margin:2cqh 0 0}
 .year-review-actions .onchain-actions{margin-top:12px}
 @media(max-width:760px){
   .year-review-page[data-loaded=false]{padding-bottom:calc(96px + var(--safe-area-inset-bottom))}
@@ -279,7 +267,6 @@
   .year-review-actions .onchain-actions{grid-template-columns:repeat(2,minmax(0,1fr));gap:5px;margin-top:6px}
   .year-review-actions .onchain-actions button{font-size:11px;padding:8px 4px}
   .review-finish .share-actions p{display:none}
-  .year-review-actions .review-toast{font-size:15px}
   .review-formats{margin-bottom:1.5cqh}
   .year-review-artwork{max-width:max(150px,calc(125cqh - 395px))}
   .year-review-artwork[data-format=square]{max-width:max(110px,calc(83cqh - 263px))}
@@ -319,7 +306,6 @@
   .year-review-top-post-heading{padding-bottom:4px;border:none}
   .year-review-top-post a{min-height:30px;font-size:12px}
   .year-review-top-post{padding-block:7px}
-  .review-finish .review-toast{display:none}
   .review-finish .onchain-actions button{padding-block:5px}
   .review-finish .onchain-actions button span{margin-top:2px}
   .review-finish .review-formats{padding:0}
@@ -409,7 +395,7 @@
   .review-finish .onchain-actions{grid-template-columns:1fr 1fr;gap:4px;margin-top:6px}
   .review-finish .onchain-actions button{padding:6px 2px;font-size:11px}
   .review-finish .share-buttons button{font-size:11px;white-space:normal;min-width:0}
-  .review-finish .share-actions p,.review-finish .review-toast{display:none}
+  .review-finish .share-actions p{display:none}
   .review-finish .review-formats{margin-bottom:4px;padding:0}
   .review-finish .review-formats button{min-height:32px;padding:4px;font-size:12px}
   .review-finish .year-review-artwork{max-width:80cqh}
@@ -417,7 +403,7 @@
   .review-finish .year-review-artwork[data-format=x]{max-width:106cqh}
 }
 
-/* Each chapter is a separate scene. Keep the app chrome and all export formats independent. */
+/* Content chapter colors come from review-theme.ts, shared with chapter artwork. */
 .year-review-panel[data-chapter],.year-review-page[data-loaded=false] .year-review-hero{
   position:relative;isolation:isolate;
   --paper:#211044;--wash:#6634c6;--ink:#fffaff;--spark:#d6ff3f;--lilac:#e0c8ff;
@@ -428,25 +414,11 @@
   color:var(--ink);
 }
 .year-review-panel[data-backward=true]{--enter:-28px}
-.year-review-panel[data-chapter=responses]{
-  --origin:100% 0%;--wash:#ff769f;--paper:#ffb09e;--spark:#64104c;--lilac:#711449;
-  --ink:#2d0c30;--muted:#57213c;--line:#53093538;--glass:#fff2edb8;
-}
-.year-review-panel[data-chapter=connections]{
-  --origin:0% 75%;--wash:#095561;--paper:#0e1935;--spark:#a5ffca;--lilac:#87e6ff;
-  --glass:#0d193edd;--muted:#ceecef;
-}
-.year-review-panel[data-chapter=channels]{
-  --origin:5% 5%;--wash:#ff9e66;--paper:#ffe279;--spark:#64275a;--lilac:#532448;
-  --ink:#33162e;--muted:#59333c;--line:#5a221d42;--glass:#fff5cdab;
-}
-.year-review-panel[data-chapter=words]{
-  --origin:55% 95%;--wash:#741b73;--paper:#1b0c36;--lilac:#ffc5ea;--glass:#301445dd;
-}
-.year-review-panel[data-chapter=people]{
-  --origin:92% 7%;--wash:#87e3ff;--paper:#c9b7ff;--spark:#3d167e;--lilac:#3e2871;
-  --ink:#1b1438;--muted:#362a58;--line:#3b247d40;--glass:#fff9;
-}
+.year-review-panel[data-chapter=responses]{--line:#53093538;--glass:#fff2edb8}
+.year-review-panel[data-chapter=connections]{--glass:#0d193edd}
+.year-review-panel[data-chapter=channels]{--line:#5a221d42;--glass:#fff5cdab}
+.year-review-panel[data-chapter=words]{--glass:#301445dd}
+.year-review-panel[data-chapter=people]{--line:#3b247d40;--glass:#fff9}
 .year-review-panel[data-chapter=finale]{--origin:50% 25%;--wash:#53238a;--paper:#100d1e}
 .review-sky{position:absolute;inset:0;z-index:-2;overflow:hidden;pointer-events:none;border-radius:inherit;color:var(--lilac)}
 .review-sky svg{position:absolute;width:100%;height:100%;opacity:.14}
@@ -499,7 +471,6 @@
   background:linear-gradient(120deg,#3a1483,#24215a);color:var(--ink);
 }
 .year-review-people li:first-child .result-avatar{box-shadow:0 0 0 5px #b596f23d}
-.year-review-finale .year-review-finale-fireworks{opacity:.75}
 .year-review-finale h2{color:var(--spark);text-shadow:0 4px 0 #22103d}
 .year-review-panel[data-chapter=responses] .review-motif{--accent:#ffb5c8;color:#501337}
 .year-review-panel[data-chapter=channels] .review-motif{--accent:#ffcf80}
@@ -539,7 +510,6 @@
   .year-review-people .result-avatar{animation:recap-portrait .7s var(--wait,0s) cubic-bezier(.2,.84,.27,1.3) backwards}
   .year-review-cloud li{animation-delay:calc(.48s + var(--wait,0s))}
   .year-review-actions{animation:recap-lift .6s .19s ease-out backwards}
-  .year-review-finale .review-toast{animation:recap-lift .6s .47s ease-out backwards}
   .year-review-artwork[aria-busy=false] img{animation:recap-print .48s ease-out}
   .review-motif .recap-hand{transform-origin:58px 33px;animation:recap-clock 6s cubic-bezier(.65,0,.2,1) infinite}
   .recap-heart{animation:recap-letter 3.4s ease-in-out infinite}
@@ -700,8 +670,7 @@
 
 /* Calendar months share one daily intensity scale and a six-week footprint. */
 .year-review-panel[data-chapter=activity]{
-  --origin:100% 5%;--paper:#dedaff;--wash:#83e8cd;--ink:#241353;--spark:#4b1e99;
-  --muted:#483879;--lilac:#522d9c;--glass:#fffe;--line:#36156836;
+  --glass:#fffe;--line:#36156836;
 }
 .review-calendar{margin:0;font-size:clamp(12px,3.3cqw,18px)}
 .review-calendar figcaption,.recap-key,.recap-month-detail{display:flex;align-items:center;justify-content:space-between;gap:3px 12px;flex-wrap:wrap;line-height:1.3}
@@ -771,7 +740,6 @@
 }
 
 /* All three dials use the activity grid's square cells and a common zero radius. */
-.year-review-panel[data-chapter=outgoing]{--paper:#130c21;--wash:#462780;--origin:62% 34%;--muted:#dbcafc}
 [data-chapter=outgoing] .review-sky{opacity:.56}
 [data-chapter=outgoing] .review-body h2{margin-bottom:1.3cqh}
 .recap-monthly{display:grid;grid-template-areas:"metrics" "views" "dial" "peak" "cutoff";grid-template-columns:minmax(0,1fr);align-items:center;justify-items:center;gap:1.1cqh}
@@ -964,3 +932,93 @@
 
 .rank-detail{margin:auto;inset:0;max-width:min(86vw,375px);padding:20px;border:1px solid #9678c2;border-radius:18px;background:#21172e;color:#f3edff;font-size:16px;line-height:1.45}
 .rank-detail::backdrop{background:#0b071692}
+
+/* Let the share tray use the chapter's existing viewport and pager. */
+.year-review-panel .year-review-pager button.chapter-share{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-width:0;padding:8px 12px;font-weight:700;border:1px solid var(--line);background:var(--glass);color:var(--ink)}
+.chapter-export .review-finish{width:100%}
+.chapter-export .review-body{width:100%;margin-block:auto}
+.chapter-export .review-body h2{justify-content:center;text-align:center;font-size:clamp(20px,5cqh,38px);margin-bottom:2cqh}
+.chapter-export .year-review-actions .onchain-actions{grid-template-columns:minmax(0,1fr)}
+.chapter-export .onchain-actions button{min-height:48px}
+.chapter-export .review-formats button{white-space:nowrap}
+.chapter-export .review-finish{color:#f3eff9;--accent:#d6ff3f;--muted:#dfd1f2}
+.chapter-export .review-formats{background:#181123}
+.chapter-export .review-formats button{color:#dfd1f2}
+.chapter-export .share-actions p{color:var(--ink)}
+.month-zoom .export-month{color:#181124;background:#d6ff3f;font-weight:700;border:0;border-radius:10px;min-height:44px;margin-top:12px;width:100%}
+@container scene (width < 500px){
+  .recap-month-detail:has(.reset-month){grid-template-columns:minmax(0,1fr) auto;column-gap:4px}
+  .recap-month-detail .reset-month{grid-area:1/2/3/3;min-height:40px}
+}
+.year-review-panel[data-export=true] .review-body{margin-block:auto}
+.reset-month{display:block;border:0;border-radius:12px;background:var(--glass);color:inherit;font-size:12px;font-weight:700;padding:6px 10px;margin:4px auto}
+@media(max-width:900px){
+ .year-review-pager:has(.chapter-share)>div{display:none}
+ .year-review-pager:has(.chapter-share)>.year-review-meta{position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}
+ .year-review-panel .year-review-pager:has(.chapter-share)>button{min-width:0;padding-inline:8px;font-size:13px}
+ .year-review-panel .year-review-pager:has(.chapter-share)>button:not(.chapter-share){flex:1}
+ .year-review-panel .year-review-pager button.chapter-share{flex:0 0 52px;min-height:44px;padding:0}
+ .chapter-share>span{display:none}
+ .chapter-share>svg{width:22px;height:22px}
+}
+@media(max-width:365px){
+ .year-review-panel .year-review-pager:has(.chapter-share)>button{font-size:12px;padding-inline:3px}
+ .chapter-export .review-formats button{min-width:0;padding-inline:5px;font-size:11px}
+}
+
+/* Follow and unfollow counts open the list for that exact direction. */
+.recap-pairs .review-count {
+  position:relative;display:inline-flex;align-items:center;gap:4px;min-height:36px;
+  border:0;padding:0;background:none;color:inherit;font:inherit;line-height:1.1;
+  cursor:pointer;border-radius:5px;
+}
+.recap-pairs .review-count::before{content:"";position:absolute;inset:-4px 0}
+.review-count:hover,.review-count:focus-visible{color:var(--spark);text-decoration:underline;text-underline-offset:4px}
+.review-count svg{opacity:.75;width:.48em;height:.48em}
+.review-people-dialog{
+  margin:auto;padding:0;width:min(94vw,500px);max-width:none;max-height:min(82dvh,720px);
+  border:1px solid #61517f;border-radius:22px;color:#f9f5ff;background:#16111f;
+  box-shadow:0 20px 90px #050211aa;overflow:hidden;
+}
+.review-people-dialog[open]{display:flex;flex-direction:column}
+.review-people-dialog::backdrop{background:#070411b8;backdrop-filter:blur(6px)}
+.review-people-dialog header{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:18px;border-bottom:1px solid #40304e;background:linear-gradient(125deg,#2c1c46,#161023)}
+.review-people-dialog header h3{font-size:clamp(17px,4.9vw,22px);margin:0 0 4px;color:#fff;line-height:1.24}
+.review-people-dialog header span{color:#d6ff3f;font-weight:900}
+.review-people-dialog header small{font-size:12px;color:#cbbddc}
+.review-people-dialog header button,.review-list-status button{border:1px solid #57456e;color:white;background:#281c39;min-height:44px;border-radius:24px}
+.review-people-dialog header button{width:44px;flex:none;font-size:25px;line-height:1}
+.review-list-scroll{overflow:auto;overscroll-behavior:contain;min-height:0;padding:0 16px;scrollbar-width:thin}
+.review-list-scroll ul{list-style:none;padding:0;margin:0}
+.review-list-scroll li{display:flex;align-items:center;flex-wrap:wrap;justify-content:space-between;gap:0 8px;padding:8px 0;min-height:62px;border-bottom:1px solid #382c46}
+.review-list-scroll a{display:flex;align-items:center;gap:10px;min-width:0;flex:1 1 130px;color:#f8f4fe;font-size:15px;min-height:44px;text-decoration:none}
+.review-list-scroll a strong{word-break:break-word}
+.review-list-scroll a:hover strong{text-decoration:underline}
+.review-list-scroll .result-avatar{width:38px;height:38px;border-radius:50%;flex:none}
+.review-list-scroll .timeline-time-toggle{font-size:13px;color:#c8b6e4;padding:8px 0;min-height:40px;line-height:1.3;text-align:right;margin-left:auto}
+.review-list-status{display:flex;align-items:center;justify-content:center;gap:10px;font-size:14px;color:#cbbddc;padding:14px 0}
+.review-list-status:empty{padding:0}
+.review-list-status button{font-weight:700;padding:8px 18px}
+.review-list-status .search-spinner{border-top-color:#d6ff3f}
+@container scene (height < 470px){.recap-pairs .review-count{min-height:26px}}
+/* Keep the full recap actions below the tree. Compact viewports can scroll within the panel. */
+.review-celebration{display:flex;flex-direction:column;align-items:center;gap:clamp(6px,1.35cqh,14px)}
+.review-celebration picture{display:block;width:min(88%,clamp(112px,calc((100cqh - 235px) * .8889),384px));filter:drop-shadow(0 8px 22px #16093280)}
+.review-celebration img{display:block;width:100%;height:auto}
+.review-celebration .review-greeting{font-size:clamp(19px,4.8cqh,33px);font-weight:700;letter-spacing:-.035em;margin:0 0 1cqh;color:#fff;line-height:1.1;text-align:center}
+.review-greeting strong{color:var(--spark);font-weight:900}
+.review-celebration .year-review-actions{width:min(100%,540px);margin:0}
+.review-celebration .share-actions p{display:none}
+.review-celebration .onchain-actions{grid-template-columns:repeat(2,minmax(0,1fr))}
+@container scene (width < 670px){
+  .review-celebration picture{width:min(98%,clamp(108px,calc((100cqh - 194px) * .8889),350px))}
+}
+@media (prefers-reduced-motion:no-preference){
+  .review-greeting{animation:recap-lift .55s 2.8s ease-out backwards}
+}
+
+.review-celebration .review-wallet-placeholder{height:72px}
+@container scene (width < 670px){.review-celebration .review-wallet-placeholder{height:60px}}
+.review-channel-retry{display:grid;justify-items:center;gap:14px;padding-block:6cqh}
+.review-channel-retry p{color:var(--ink);margin:0}
+.review-channel-retry button{min-height:44px;background:var(--ink);color:var(--paper);padding:10px 18px;border:0;border-radius:12px;font-weight:700}

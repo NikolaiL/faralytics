@@ -1,4 +1,7 @@
 import { useEffect, useRef, useState, type CSSProperties } from "react";
+import { ReviewConnectionList } from "~~/components/ReviewConnectionList";
+import { connectionKinds } from "~~/lib/review-connections";
+import { responseColors } from "~~/lib/review-theme";
 import NumberFlow from "@number-flow/react";
 import {
   clockAngle,
@@ -12,7 +15,7 @@ import {
 } from "~~/lib/review-charts";
 import { reviewRankLabel, type ReviewResult, type YearReview } from "~~/lib/year-review";
 
-const sentLabels = { casts: "Original casts", replies: "Replies sent", recasts: "Recasts sent", likes: "Likes sent" };
+import { sentLabels, receivedLabels, receivedMetrics, type ClockSelection } from "~~/lib/review-selection";
 const format = (n: number) => n.toLocaleString("en-US");
 const percent = (n: number) =>
   n > 0 && n < 0.001
@@ -53,17 +56,11 @@ function clockSector(count: number) {
   return `M${-63 * x} ${-63 * y} L${-202 * x} ${-202 * y} A202 202 0 0 1 ${202 * x} ${-202 * y} L${63 * x} ${-63 * y} A63 63 0 0 0 ${-63 * x} ${-63 * y}Z`;
 }
 
-const receivedLabels = {
-  likes: "Likes received",
-  replies: "Replies received",
-  recasts: "Recasts received",
-  people: "Distinct people",
-};
-const receivedMetrics = ["likes", "replies", "recasts", "people"] as const;
-
-export function ReviewClock({ data }: { data: ReviewResult }) {
+type Controls = { selection: ClockSelection; change: (s: ClockSelection) => void };
+export function ReviewClock({ data, ...controls }: { data: ReviewResult } & Controls) {
   return (
     <ActivityClock
+      {...controls}
       data={data}
       metrics={sentMetrics}
       labels={sentLabels}
@@ -73,10 +70,11 @@ export function ReviewClock({ data }: { data: ReviewResult }) {
   );
 }
 
-export function ReviewResponses({ data }: { data: ReviewResult }) {
+export function ReviewResponses({ data, ...controls }: { data: ReviewResult } & Controls) {
   if (!data.responseClock) return <ResponseMix data={data} />;
   return (
     <ActivityClock
+      {...controls}
       data={data}
       metrics={receivedMetrics}
       labels={receivedLabels}
@@ -93,6 +91,8 @@ function ActivityClock<K extends keyof typeof nouns>({
   labels,
   totals,
   buckets,
+  selection,
+  change,
   incoming = false,
 }: {
   data: ReviewResult;
@@ -101,12 +101,11 @@ function ActivityClock<K extends keyof typeof nouns>({
   totals: Record<K, number>;
   buckets: Record<ClockView, Record<K, number>[] | undefined>;
   incoming?: boolean;
-}) {
-  const [metric, setMetric] = useState<K>(metrics[0]);
-  const [mix, setMix] = useState(false);
-  const [view, setView] = useState<ClockView>("Month");
+} & Controls) {
+  const { view, mix, chosen } = selection;
+  const metric = selection.metric as K;
   const touchStart = useRef<{ x: number; y: number } | null>(null);
-  const [chosen, setChosen] = useState<number | null>(null);
+  const setChosen = (i: number) => change({ ...selection, chosen: i });
   const { values, peak, max, partial } = clockSeries(buckets[view] ?? [], metric, data.end, view);
   const selected = chosen ?? peak ?? 0;
   const count = values[selected];
@@ -138,8 +137,7 @@ function ActivityClock<K extends keyof typeof nouns>({
               title={incoming ? labels[key] : undefined}
               aria-pressed={key === metric}
               onClick={() => {
-                setChosen(null);
-                setMetric(key);
+                change({ ...selection, chosen: null, metric: key });
               }}
               disabled={!values.length}
             >
@@ -162,16 +160,14 @@ function ActivityClock<K extends keyof typeof nouns>({
                 aria-pressed={!mix && mode === view}
                 disabled={!buckets[mode]?.length}
                 onClick={() => {
-                  setMix(false);
-                  setView(mode);
-                  setChosen(null);
+                  change({ ...selection, chosen: null, view: mode, mix: false });
                 }}
               >
                 {mode}
               </button>
             ))}
             {incoming && (
-              <button type="button" aria-pressed={mix} onClick={() => setMix(true)}>
+              <button type="button" aria-pressed={mix} onClick={() => change({ ...selection, mix: true })}>
                 Mix
               </button>
             )}
@@ -329,7 +325,7 @@ function ActivityClock<K extends keyof typeof nouns>({
 
 function ResponseMix({ data }: { data: YearReview }) {
   const { slices, total } = responseMix(data.received);
-  const colors = ["#611347", "#aa325c", "#f68348"];
+  const colors = responseColors;
   return (
     <div className="recap-responses">
       <div className="recap-ring">
@@ -396,10 +392,11 @@ function ResponseMix({ data }: { data: YearReview }) {
 }
 
 export function ReviewConnections({ data, stats }: { data: YearReview; stats: [string, number][] }) {
+  const [opened, setOpened] = useState<number | null>(null);
   const max = Math.max(...stats.map(([, value]) => value), 1);
   return (
     <div className="review-connections recap-pairs">
-      {["From you", "To you"].map((direction, i) => (
+      {["From me", "To me"].map((direction, i) => (
         <div key={direction}>
           <h3>{direction}</h3>
           <dl>
@@ -410,7 +407,25 @@ export function ReviewConnections({ data, stats }: { data: YearReview; stats: [s
                   <Rank label={label} data={data} />
                 </dt>
                 <dd>
-                  <Count value={count} />
+                  <button
+                    className="review-count"
+                    type="button"
+                    aria-haspopup="dialog"
+                    aria-label={label + ", " + format(count)}
+                    onClick={() => setOpened(i * 2 + j)}
+                  >
+                    <Count value={count} />
+                    <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true">
+                      <path
+                        d="m5 2 6 6-6 6"
+                        fill="none"
+                        stroke="currentColor"
+                        strokeWidth="2"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                      />
+                    </svg>
+                  </button>
                 </dd>
                 <dd className="recap-rail" aria-hidden="true">
                   <i style={{ width: (count / max) * 100 + "%", animationDelay: (i * 2 + j) * 0.12 + "s" }} />
@@ -420,7 +435,18 @@ export function ReviewConnections({ data, stats }: { data: YearReview; stats: [s
           </dl>
         </div>
       ))}
-      <p>Unique people, scaled to your largest count. A person can appear in both directions.</p>
+      <p>Tap a count to see each person’s latest follow or unfollow.</p>
+      {opened !== null && (
+        <ReviewConnectionList
+          key={data.profile.fid + ":" + opened}
+          fid={data.profile.fid}
+          end={data.end}
+          kind={connectionKinds[opened]}
+          title={stats[opened][0]}
+          total={stats[opened][1]}
+          onClose={() => setOpened(null)}
+        />
+      )}
     </div>
   );
 }
